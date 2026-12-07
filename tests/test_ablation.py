@@ -155,3 +155,23 @@ def test_rf_only_reads_requested_splits(dataset, tmp_path):
     (root / "splits" / "test_wafrica.txt").write_text("S2_9-9-24_28PCC_missing\n")
     rec = experiments.run_one(config, "rf", ["bands"], tmp_path / "w", splits=["test"])
     assert set(rec["splits"]) == {"test", "val"}
+
+
+def test_seed_summary_pools_runs_and_skips_unsupported(tmp_path):
+    def write(wd, model, tag, f1, support=10):
+        d = tmp_path / wd / f"{model}__{tag}"
+        d.mkdir(parents=True)
+        (d / "results.json").write_text(json.dumps({
+            "model": model, "features": tag.split("+"), "tag": tag,
+            "splits": {"test": {"f1/Marine Debris": f1, "support/Marine Debris": support}}}))
+
+    for wd, f1 in (("s1", 0.70), ("s2", 0.80), ("s3", 0.90)):
+        write(wd, "rf", "bands", f1)
+    write("s1", "rf", "bands+indices", 0.85)
+    write("s2", "rf", "bands+indices", 0.0, support=0)   # no debris labelled: not a real 0
+    rows = report.seed_summary([tmp_path / w for w in ("s1", "s2", "s3")])
+    bands, idx = rows
+    assert (bands["features"], bands["n"]) == ("bands", 3)
+    assert bands["mean"] == pytest.approx(0.80) and bands["sd"] == pytest.approx(0.10)
+    assert (idx["n"], idx["sd"]) == (1, None) and idx["mean"] == pytest.approx(0.85)
+    assert "0.800 ± 0.100" in report.seed_table(rows)

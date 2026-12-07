@@ -198,6 +198,50 @@ def plot_debris_f1(rows: Sequence[Dict], path: str | Path) -> Optional[Path]:
     return path
 
 
+def seed_summary(workdirs: Sequence[str | Path], split: str = "test",
+                 key: str = f"f1/{DEBRIS}") -> List[Dict]:
+    """Mean and sample standard deviation of one metric over repeated runs.
+
+    Each directory is one full ablation (one seed). Runs of the same
+    (model, feature set) are pooled; ``sd`` is ``None`` for a single run.
+    A run is skipped when the split was not evaluated or has no support for
+    the metric's class, which is not the same as scoring 0.
+    """
+    import numpy as np
+
+    pooled: Dict[tuple, Dict] = {}
+    for wd in workdirs:
+        for rec in collect(wd):
+            summary = rec.get("splits", {}).get(split)
+            if not summary or key not in summary:
+                continue
+            support = summary.get(key.replace("f1/", "support/").replace("iou/", "support/"), 1)
+            if support <= 0:
+                continue
+            entry = pooled.setdefault((rec["model"], rec["tag"]),
+                                      {"rec": rec, "values": []})
+            entry["values"].append(float(summary[key]))
+    rows = []
+    for (model, tag), entry in sorted(pooled.items(), key=lambda kv: _order(kv[1]["rec"])):
+        v = np.asarray(entry["values"])
+        rows.append({"model": model, "features": tag, "n": int(v.size),
+                     "mean": float(v.mean()),
+                     "sd": float(v.std(ddof=1)) if v.size > 1 else None,
+                     "min": float(v.min()), "max": float(v.max())})
+    return rows
+
+
+def seed_table(rows: Sequence[Dict], metric: str = "Debris F1") -> str:
+    """Markdown table of :func:`seed_summary` rows."""
+    lines = [f"| Model | Features | Runs | {metric} (mean ± sd) | Range |",
+             "|:--|:--|--:|--:|--:|"]
+    for r in rows:
+        sd = "–" if r["sd"] is None else f"{r['sd']:.3f}"
+        lines.append(f"| {r['model'].upper()} | {r['features']} | {r['n']} | "
+                     f"{r['mean']:.3f} ± {sd} | {r['min']:.3f}–{r['max']:.3f} |")
+    return "\n".join(lines)
+
+
 def build_report(workdir: str | Path, out_dir: str | Path | None = None) -> Dict:
     """Collect results, write ``results.csv``, ``results.md`` and the figure."""
     workdir = Path(workdir)
