@@ -11,7 +11,7 @@ from typing import List
 import numpy as np
 
 from marida import assets, datasets, io, spectral
-from marida.utils import get_logger, load_config, write_json
+from marida.utils import apply_overrides, feature_union, get_logger, load_config, write_json
 
 log = get_logger("marida.prepare")
 
@@ -23,9 +23,11 @@ def main() -> None:
     parser.add_argument("--max-patches", type=int, default=0,
                         help="Limit patches for a fast smoke test (0 = all)")
     parser.add_argument("--max-reference-patches", type=int, default=150)
+    parser.add_argument("--set", dest="overrides", action="append", default=[],
+                        metavar="KEY=VALUE", help="Override a config value, e.g. data.pca_components=4")
     args = parser.parse_args()
 
-    config = load_config(args.config)
+    config = apply_overrides(load_config(args.config), args.overrides)
     data_dir = Path(config["data"]["root"])
     patches = io.discover_patches(data_dir)
     split_index = io.build_split_index(data_dir, config["data"].get("splits", ["train", "val", "test"]))
@@ -40,7 +42,11 @@ def main() -> None:
         aggregate_water=config["data"].get("aggregate_water", False),
         binary_debris=config["data"].get("binary_debris", False),
     )
-    features = config["model"].get("features", ["bands", "indices"])
+    # Fit statistics for every feature family any experiment will use, so a
+    # single stats.json serves the whole ablation (lookup is by channel name).
+    features = feature_union(config["model"].get("features", ["bands", "indices"]),
+                             *config.get("ablation", {}).get("feature_sets", []))
+    log.info("Fitting statistics for feature families: %s", features)
 
     # PCA basis and class reference spectra are fitted on training data only.
     pca = None

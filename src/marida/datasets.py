@@ -82,20 +82,34 @@ class MARIDAPatchDataset(Dataset):
         return names
 
     def _normalisation(self) -> Tuple[np.ndarray, np.ndarray]:
+        """Per-channel mean/std, looked up by channel name.
+
+        ``prepare.py`` fits statistics once for the union of every feature
+        family used in the ablation, so a model trained on a subset (e.g.
+        bands only) still picks the exact statistics for its own channels.
+        """
         mean = np.zeros(len(self.channel_names), dtype=np.float32)
         std = np.ones(len(self.channel_names), dtype=np.float32)
-        stored = self.stats.get("feature_mean"), self.stats.get("feature_std")
-        if stored[0] is not None and stored[1] is not None:
-            m, s = np.asarray(stored[0]), np.asarray(stored[1])
-            if len(m) == len(mean):
-                mean, std = m.astype(np.float32), np.maximum(s.astype(np.float32), 1e-6)
-            else:
-                log.warning("Stats channel count %d != %d; using default scaling",
-                            len(m), len(mean))
-        else:
-            for i, name in enumerate(self.channel_names):
-                if name in assets.BANDS:
-                    mean[i], std[i] = 0.15, 0.15
+        for i, name in enumerate(self.channel_names):
+            if name in assets.BANDS:
+                mean[i], std[i] = 0.15, 0.15
+        m, s = self.stats.get("feature_mean"), self.stats.get("feature_std")
+        if m is None or s is None:
+            return mean, std
+        names = self.stats.get("feature_names")
+        if names is None:  # legacy stats without names: positional match only
+            if len(m) != len(mean):
+                raise ValueError(f"stats.json has {len(m)} channels, dataset has "
+                                 f"{len(mean)}; re-run scripts/prepare.py")
+            return np.asarray(m, np.float32), np.maximum(np.asarray(s, np.float32), 1e-6)
+        lookup = {n: i for i, n in enumerate(names)}
+        missing = [n for n in self.channel_names if n not in lookup]
+        if missing:
+            raise ValueError(f"stats.json lacks normalisation for {missing}; re-run "
+                             "scripts/prepare.py with these features enabled")
+        idx = [lookup[n] for n in self.channel_names]
+        mean = np.asarray(m, np.float32)[idx]
+        std = np.maximum(np.asarray(s, np.float32)[idx], 1e-6)
         return mean, std
 
     def __len__(self) -> int:

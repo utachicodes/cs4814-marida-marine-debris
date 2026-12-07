@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import json
 import logging
+import copy
 import random
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Iterable, List, Sequence
 
 import numpy as np
 
@@ -25,6 +26,44 @@ def load_config(path: str | Path) -> Dict[str, Any]:
             raise ImportError("PyYAML is required to read YAML configs")
         return yaml.safe_load(text)
     return json.loads(text)
+
+
+def apply_overrides(config: Dict[str, Any], overrides: Iterable[str]) -> Dict[str, Any]:
+    """Return a copy of ``config`` with ``key.sub=value`` overrides applied.
+
+    Values are parsed as YAML, so ``model.features=[bands,indices]``,
+    ``train.epochs=5`` and ``data.binary_debris=true`` all get proper types.
+    """
+    out = copy.deepcopy(config)
+    for item in overrides or []:
+        if "=" not in item:
+            raise ValueError(f"Override must look like key.sub=value, got {item!r}")
+        key, raw = item.split("=", 1)
+        value = yaml.safe_load(raw) if yaml is not None else raw
+        node = out
+        parts = key.strip().split(".")
+        for part in parts[:-1]:
+            node = node.setdefault(part, {})
+            if not isinstance(node, dict):
+                raise ValueError(f"Cannot set {key!r}: {part!r} is not a mapping")
+        node[parts[-1]] = value
+    return out
+
+
+FEATURE_ORDER: List[str] = ["bands", "indices", "pca", "sam"]
+
+
+def feature_union(*feature_sets: Sequence[str]) -> List[str]:
+    """Union of feature families in canonical channel order."""
+    wanted = {f for fs in feature_sets for f in (fs or [])}
+    unknown = wanted - set(FEATURE_ORDER)
+    if unknown:
+        raise ValueError(f"Unknown feature families: {sorted(unknown)}")
+    return [f for f in FEATURE_ORDER if f in wanted]
+
+
+def feature_tag(features: Sequence[str]) -> str:
+    return "+".join(features)
 
 
 def seed_everything(seed: int = 42) -> None:
