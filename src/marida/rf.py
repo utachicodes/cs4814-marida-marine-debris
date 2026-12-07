@@ -120,15 +120,20 @@ def _save_prediction(path: Path, pred: np.ndarray, patch: io.Patch) -> None:
         dst.write(pred.astype(np.uint8), 1)
 
 
-def run(config: Dict, workdir: str | Path) -> Dict:
-    """Full baseline: sample pixels -> fit forest -> evaluate all splits."""
+def run(config: Dict, workdir: str | Path,
+        splits: Sequence[str] = ("test", "test_wafrica")) -> Dict:
+    """Full baseline: sample pixels -> fit forest -> evaluate ``val`` and ``splits``.
+
+    Only the requested splits are read, so an unfinished or relabelled
+    ``test_wafrica`` cannot break (or slow down) an experiment that does not
+    ask for it.
+    """
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
     data_dir = Path(config["data"]["root"])
     patches = io.discover_patches(data_dir)
-    split_names = config["data"].get("splits", ["train", "val", "test"])
-    if "test_wafrica" not in split_names:
-        split_names = list(split_names) + ["test_wafrica"]
+    eval_splits = ["val"] + [n for n in splits if n != "val"]
+    split_names = list(dict.fromkeys(["train"] + eval_splits))
     split_index = io.build_split_index(data_dir, split_names)
     groups = datasets.split_patches(patches, split_index)
     stats = json.loads(Path(config["data"]["stats"]).read_text()) if config["data"].get("stats") else {}
@@ -151,7 +156,7 @@ def run(config: Dict, workdir: str | Path) -> Dict:
 
     class_names = [assets.ID_TO_CLASS[c] for c in target_ids]
     results: Dict[str, Dict] = {}
-    for name in ("val", "test", "test_wafrica"):
+    for name in eval_splits:
         if not groups.get(name):
             continue
         log.info("Evaluating Random Forest on %s (%d patches)", name, len(groups[name]))

@@ -143,3 +143,15 @@ def test_overrides_and_feature_union():
     assert feature_union(["sam", "bands"], ["indices"]) == ["bands", "indices", "sam"]
     with pytest.raises(ValueError):
         apply_overrides(cfg, ["no_equals_sign"])
+
+
+def test_rf_only_reads_requested_splits(dataset, tmp_path):
+    """--splits must be honoured: an unrequested West Africa split is never touched."""
+    root, config, cfg_path = dataset
+    subprocess.run([sys.executable, str(ROOT / "scripts" / "prepare.py"),
+                    "--config", str(cfg_path)], check=True, cwd=ROOT,
+                   env={"PYTHONPATH": str(ROOT / "src"), "PATH": "/usr/bin:/bin"})
+    # Simulate a half-built test set: split file lists patches whose files are gone.
+    (root / "splits" / "test_wafrica.txt").write_text("S2_9-9-24_28PCC_missing\n")
+    rec = experiments.run_one(config, "rf", ["bands"], tmp_path / "w", splits=["test"])
+    assert set(rec["splits"]) == {"test", "val"}

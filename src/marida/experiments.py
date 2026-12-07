@@ -55,7 +55,7 @@ def run_one(config: Dict, model: str, features: Sequence[str], workdir: str | Pa
     t0 = time.time()
     results: Dict[str, Dict] = {}
     if model == "rf":
-        metrics = rf.run(cfg, out)
+        metrics = rf.run(cfg, out, splits=list(splits))
         results = {s: compact(metrics[s]) for s in splits if s in metrics}
         if "val" in metrics:
             results["val"] = compact(metrics["val"])
