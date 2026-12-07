@@ -41,7 +41,8 @@ def predict_dataset(model: torch.nn.Module,
         x, y, valid = dataset[idx]
         patch = dataset.patches[idx]
         x = x.unsqueeze(0).to(device)
-        pred_contiguous = model(x).argmax(dim=1)[0].cpu().numpy().astype(np.int64)
+        # Logit j is class j+1 (contiguous ids 1..K), matching training.
+        pred_contiguous = model(x).argmax(dim=1)[0].cpu().numpy().astype(np.int64) + 1
         cm += metrics.confusion_matrix(y.numpy(), pred_contiguous, len(dataset.target_ids))
 
         pred_marida = np.zeros_like(pred_contiguous, dtype=np.uint8)

@@ -35,6 +35,11 @@ def class_weights(support: np.ndarray, num_classes: int,
     return torch.tensor(w, dtype=torch.float32)
 
 
+def to_logit_target(y: torch.Tensor) -> torch.Tensor:
+    """Map dataset targets (1..K, 0 = ignore) to logit indices (0..K-1, -1 = ignore)."""
+    return y - 1
+
+
 def train(config: Dict, workdir: str | Path) -> Dict:
     """Train, validate and checkpoint a U-Net according to ``config``."""
     workdir = Path(workdir)
@@ -78,7 +83,8 @@ def train(config: Dict, workdir: str | Path) -> Dict:
 
     support = np.asarray(stats.get("class_support", [0] * len(target_ids)), dtype=np.float64)[:len(target_ids)]
     weights = class_weights(support, len(target_ids), config["train"].get("weight_mode", "inverse_sqrt")).to(device)
-    criterion = nn.CrossEntropyLoss(weight=weights, ignore_index=0)
+    # Dataset targets are 1..K with 0 = unlabelled; logit j predicts class j+1.
+    criterion = nn.CrossEntropyLoss(weight=weights, ignore_index=-1)
     optimizer = torch.optim.AdamW(model.parameters(), lr=config["train"].get("lr", 1e-3),
                                   weight_decay=config["train"].get("weight_decay", 1e-4))
     epochs = config["train"].get("epochs", 30)
@@ -102,7 +108,7 @@ def train(config: Dict, workdir: str | Path) -> Dict:
         for x, y, valid in loader:
             x, y = x.to(device), y.to(device)
             optimizer.zero_grad(set_to_none=True)
-            loss = criterion(model(x), y)
+            loss = criterion(model(x), to_logit_target(y))
             loss.backward()
             nn.utils.clip_grad_norm_(model.parameters(), 5.0)
             optimizer.step()

@@ -24,7 +24,7 @@ class MARIDAPatchDataset(Dataset):
     ``scripts/prepare.py``; unknown channels fall back to fixed scaling.
 
     Labels are remapped to contiguous 1..K ids; unlabelled and low-confidence
-    pixels stay 0 and are excluded from the loss by ``ignore_index=0``.
+    pixels stay 0 and are excluded from the loss (training maps them to -1).
     """
 
     def __init__(self, patches: Sequence[io.Patch],
