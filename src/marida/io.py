@@ -110,6 +110,13 @@ def build_split_index(data_dir: str | Path,
 
     root = Path(data_dir)
     split_dir = root / "splits"
+    if not split_dir.is_dir() and splits:
+        # Some archives extract into a nested MARIDA/ folder.
+        found = sorted(root.rglob(f"{splits[0]}_X.txt"))
+        if not found:
+            found = sorted(root.rglob(f"{splits[0]}.txt"))
+        if found:
+            split_dir = found[0].parent
     result: Dict[str, List[str]] = {}
     for name in splits:
         # Exact match only: MARIDA ships ``train_X.txt``; a loose ``test*``
