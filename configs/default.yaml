@@ -1,0 +1,46 @@
+# CS 4814 final project - default configuration.
+seed: 42
+device: cpu  # use "mps" on Apple Silicon or "cuda" on an NVIDIA GPU
+
+data:
+  root: data
+  stats: data/stats.json
+  splits: [train, val, test]
+  classes: null            # null = all 15 MARIDA classes
+  aggregate_water: true    # fold Mixed Water/Wakes/Cloud Shadows/Waves into Marine Water
+  binary_debris: false     # true = Marine Debris only
+  max_confidence: 2        # keep High + Moderate annotations (exclude Low)
+
+model:
+  features: [bands, indices]   # optional: pca, sam (requires prepared stats)
+  base_channels: 32
+  dropout: 0.0
+
+train:
+  epochs: 30
+  batch_size: 4
+  crop_size: 128
+  lr: 0.001
+  weight_decay: 0.0001
+  weight_mode: inverse_sqrt
+  num_workers: 0
+
+rf:
+  n_estimators: 150
+  max_depth: null
+  max_per_class_per_patch: 256
+  max_total: 200000
+  class_weight: balanced_subsample
+  n_jobs: -1
+
+west_africa:
+  stac:
+    url: https://earth-search.aws.element84.com/v1
+    collection: sentinel-2-l2a
+    max_cloud_cover: 10
+    bbox_buffer_deg: 0.02
+  time_range:
+    start: "2023-01-01"
+    end: "2025-12-31"
+  scenes_per_site: 2
+  patch_size: 256
