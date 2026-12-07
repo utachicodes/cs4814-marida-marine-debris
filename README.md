@@ -26,6 +26,7 @@ scripts/
   run_ablation.py             Feature ablation grid (RF + U-Net x feature sets), resumable
   summarize.py                Rebuild ablation tables + debris-F1 figure
   build_wafrica.py            Sentinel-2 STAC download over West African coastal sites
+  quicklook.py                RGB + FDI quick-looks of patches to guide labelling
   label_patches.py            Rasterise GeoJSON polygons into MARIDA masks
 src/marida/
   assets.py                   15 MARIDA classes, 11 bands, colours, split parsing
@@ -143,7 +144,9 @@ Lagos — and writes empty `_cl`/`_conf` masks plus
 them explicitly, so these never enter training, statistics or the official test
 split (covered by `tests/test_dataset_io.py::test_held_out_split_never_leaks`). Low-cloud scenes (< 10%) are preferred.
 
-**Labelling:** draw polygons in QGIS/geojson.io, give each feature
+**Labelling:** `python scripts/quicklook.py` writes RGB and FDI views of each
+patch to `outputs/testset/quicklooks/` (bright FDI offshore, away from the surf
+zone, marks candidate floating material). Draw polygons in QGIS/geojson.io, give each feature
 `properties.class` (`"Marine Debris"` or `1`) and optional
 `properties.confidence` (`1`/`2`/`3`), then:
 
