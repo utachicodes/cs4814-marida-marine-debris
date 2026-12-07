@@ -190,6 +190,7 @@ def label_from_geojson(geojson_path: str | Path, data_dir: str | Path,
     """
     import rasterio
     from rasterio.features import rasterize
+    from rasterio.warp import transform_geom
 
     geojson_path = Path(geojson_path)
     data_dir = Path(data_dir)
@@ -228,9 +229,14 @@ def label_from_geojson(geojson_path: str | Path, data_dir: str | Path,
         meta.update(dtype="uint8", count=1, nodata=0)
         out_dir = Path(output_dir) if output_dir else patch.image.parent
         out_dir.mkdir(parents=True, exist_ok=True)
-        label = rasterize([(g, c) for g, c, _ in shapes], out_shape=(meta["height"], meta["width"]),
+        # GeoJSON is WGS84; patch rasters are UTM. Reproject before rasterising.
+        projected = [(transform_geom("EPSG:4326", crs, g), c, cf)
+                     for g, c, cf in shapes]
+        label = rasterize([(g, c) for g, c, _ in projected],
+                          out_shape=(meta["height"], meta["width"]),
                           transform=transform, fill=0, dtype="uint8")
-        conf_map = rasterize([(g, cf) for g, _, cf in shapes], out_shape=(meta["height"], meta["width"]),
+        conf_map = rasterize([(g, cf) for g, _, cf in projected],
+                             out_shape=(meta["height"], meta["width"]),
                              transform=transform, fill=0, dtype="uint8")
         for name, arr in (("_cl", label), ("_conf", conf_map)):
             dest = out_dir / f"{stem}{name}.tif"
@@ -243,10 +249,13 @@ def label_from_geojson(geojson_path: str | Path, data_dir: str | Path,
 
 def _contains(patch: io.Patch, lon: float, lat: float) -> bool:
     import rasterio
+    from rasterio.warp import transform
 
     with rasterio.open(patch.image) as src:
+        x, y = transform("EPSG:4326", src.crs, [lon], [lat])
+        px, py = float(x[0]), float(y[0])
         left, bottom, right, top = src.bounds
-    return left <= lon <= right and bottom <= lat <= top
+    return left <= px <= right and bottom <= py <= top
 
 
 def run_from_config(config_path: str | Path, workdir: str | Path) -> Dict:
