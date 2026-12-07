@@ -81,6 +81,14 @@ def summarise(cm: np.ndarray, class_names: Sequence[str],
         result[f"f1/{name}"] = float(scores["f1"][i])
         result[f"iou/{name}"] = float(scores["iou"][i])
         result[f"support/{name}"] = int(scores["support"][i])
+    if "Marine Debris" in class_names:
+        d = list(class_names).index("Marine Debris")
+        non_debris = float(cm.sum() - cm[d].sum())
+        false_alarms = float(cm[:, d].sum() - cm[d, d])
+        result["debris_false_alarm_pixels"] = int(false_alarms)
+        result["non_debris_pixels"] = int(non_debris)
+        result["debris_false_alarm_rate"] = (
+            false_alarms / non_debris if non_debris > 0 else 0.0)
     result["_scores"] = scores  # type: ignore[assignment]
     return result
 
