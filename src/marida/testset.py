@@ -116,6 +116,69 @@ def empty_fraction(bands: Sequence[np.ndarray]) -> float:
     return float((stack == 0).all(axis=0).mean())
 
 
+def pick_coastal_window(nir: np.ndarray, window: int, water_dn: float,
+                        target: tuple = (0.4, 0.9), step: int = 2) -> Optional[tuple]:
+    """Choose the window to centre a patch on, from a coarse NIR grid.
+
+    Site coordinates are city or estuary centres, so a patch centred on them
+    can be all land. Water is dark in NIR (``0 < DN < water_dn``). Among
+    fully valid windows whose water fraction lies in ``target`` (sea plus a
+    stretch of coast), return the one nearest the grid centre as
+    ``(row, col, water_fraction)`` of its centre; else the most coastal
+    window available; ``None`` if nothing is valid.
+    """
+    valid = (nir > 0).astype(np.float64)
+    water = ((nir > 0) & (nir < water_dn)).astype(np.float64)
+
+    def window_sums(a):
+        ii = np.pad(a.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+        return ii[window:, window:] - ii[:-window, window:] - ii[window:, :-window] + ii[:-window, :-window]
+
+    area = float(window * window)
+    vfrac = window_sums(valid)[::step, ::step] / area
+    wfrac = window_sums(water)[::step, ::step] / area
+    ok = vfrac > 0.98
+    if not ok.any():
+        return None
+    rows, cols = np.indices(wfrac.shape)
+    centre_r = rows * step + window / 2
+    centre_c = cols * step + window / 2
+    mid = nir.shape[0] / 2, nir.shape[1] / 2
+    dist = np.hypot(centre_r - mid[0], centre_c - mid[1])
+    good = ok & (wfrac >= target[0]) & (wfrac <= target[1])
+    if good.any():
+        score = np.where(good, dist, np.inf)
+    else:  # no window in range: take the one closest to the middle of it
+        score = np.where(ok, np.abs(wfrac - sum(target) / 2) * 1e6 + dist, np.inf)
+    i, j = np.unravel_index(np.argmin(score), score.shape)
+    return float(centre_r[i, j]), float(centre_c[i, j]), float(wfrac[i, j])
+
+
+def coastal_centre(item, site: Dict, search_m: float = 8000.0, patch_m: float = 2560.0,
+                   coarse: float = 80.0) -> Dict:
+    """Move a site point to nearby coastal water using a coarse NIR overview."""
+    import rasterio
+    from rasterio.warp import transform as reproject_coords
+    from rasterio.windows import from_bounds
+
+    with rasterio.Env(**COG_ENV), rasterio.open(item.assets["nir"].href) as src:
+        x, y = reproject_coords("EPSG:4326", src.crs, [site["lon"]], [site["lat"]])
+        x, y = float(x[0]), float(y[0])
+        n = int(round(2 * search_m / coarse))
+        win = from_bounds(x - search_m, y - search_m, x + search_m, y + search_m, src.transform)
+        nir = src.read(1, window=win, out_shape=(n, n), boundless=True, fill_value=0)
+        # Water reflects < 0.03 in NIR; add the L2A offset only if the data has it.
+        water_dn = 300 + (1000 if data_has_offset([nir]) else 0)
+        pick = pick_coastal_window(nir, int(round(patch_m / coarse)), water_dn)
+        if pick is None:
+            return dict(site, water_fraction=None)
+        r, c, wfrac = pick
+        cx, cy = x - search_m + c * coarse, y + search_m - r * coarse
+        lon, lat = reproject_coords(src.crs, "EPSG:4326", [cx], [cy])
+    return dict(site, lon=float(lon[0]), lat=float(lat[0]), water_fraction=round(wfrac, 3),
+                anchor_lon=site["lon"], anchor_lat=site["lat"])
+
+
 def download_patch(item, site: Dict, out_dir: Path, size: int = 256,
                    resolution: float = 10.0, prefix: str = "",
                    max_empty: float = 0.02) -> Path:
@@ -216,7 +279,8 @@ def build(config: Dict, workdir: str | Path) -> Dict:
             if kept >= per_site:
                 break
             try:
-                path = download_patch(item, site, patch_dir, size=size, prefix=f"{i:02d}")
+                centre = coastal_centre(item, site)
+                path = download_patch(item, centre, patch_dir, size=size, prefix=f"{i:02d}")
             except Exception as exc:  # keep going: one bad scene should not kill the build
                 log.warning("Skipping %s: %s", item.id, exc)
                 continue
@@ -224,7 +288,9 @@ def build(config: Dict, workdir: str | Path) -> Dict:
             stem = path.stem
             stems.append(stem)
             records.append({
-                "stem": stem, "site": site["name"], "lon": site["lon"], "lat": site["lat"],
+                "stem": stem, "site": site["name"], "lon": centre["lon"], "lat": centre["lat"],
+                "anchor_lon": site["lon"], "anchor_lat": site["lat"],
+                "water_fraction": centre.get("water_fraction"),
                 "scene": item.id, "datetime": str(item.datetime),
                 "cloud_cover": item.properties.get("eo:cloud_cover"),
                 "image": str(path), "labelled": False,

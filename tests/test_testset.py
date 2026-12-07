@@ -76,3 +76,16 @@ def test_empty_fraction_counts_only_all_band_nodata():
     b = np.ones((11, 10, 10), dtype=np.float32)
     b[0] = 0.0                             # one dark band is not nodata
     assert testset.empty_fraction(b) == 0.0
+
+
+def test_pick_coastal_window_moves_off_land():
+    # 100x100 grid: land (bright NIR) on the left 60 columns, sea on the right.
+    nir = np.full((100, 100), 2500, dtype=np.uint16)
+    nir[:, 60:] = 60
+    r, c, wfrac = testset.pick_coastal_window(nir, window=32, water_dn=300)
+    assert 0.4 <= wfrac <= 0.9          # mostly sea, with a strip of coast
+    assert c > 50                       # moved from the land-locked centre
+    # Nodata everywhere: nothing to pick.
+    assert testset.pick_coastal_window(np.zeros((50, 50), np.uint16), 32, 300) is None
+    # All land: falls back to the least-bad valid window instead of failing.
+    assert testset.pick_coastal_window(np.full((50, 50), 2500, np.uint16), 32, 300) is not None
