@@ -23,6 +23,8 @@ scripts/
   run_rf.py                   Per-pixel Random Forest baseline
   run_unet.py                 U-Net training
   evaluate.py                 Checkpoint evaluation on any split + quick-look figures
+  run_ablation.py             Feature ablation grid (RF + U-Net x feature sets), resumable
+  summarize.py                Rebuild ablation tables + debris-F1 figure
   build_wafrica.py            Sentinel-2 STAC download over West African coastal sites
   label_patches.py            Rasterise GeoJSON polygons into MARIDA masks
 src/marida/
@@ -35,6 +37,8 @@ src/marida/
   training.py                 Weighted Cross-Entropy training loop
   evaluation.py               Inference, confusion matrices, prediction rasters
   rf.py                       Random Forest baseline
+  experiments.py              Ablation grid runner (one results.json per cell)
+  report.py                   Results aggregation, generalisation gap, figure
   testset.py                  West Africa test-set construction + labelling helper
   utils.py                    Config, seeds, safe division, logging
 tests/                        Synthetic-data unit tests (no download required)
@@ -89,9 +93,39 @@ python scripts/run_unet.py --workdir outputs/unet        # set device/crop/epoch
 python scripts/evaluate.py --checkpoint outputs/unet/best.pt --split test --workdir outputs/eval
 ```
 
-Feature ablations: set `model.features` to `[bands]`, `[bands, indices]`,
-`[bands, indices, pca]`, or `[bands, indices, pca, sam]` (re-run `prepare.py`
-after enabling PCA/SAM so the statistics contain the fitted transforms).
+Every CLI accepts `--set key.sub=value` overrides (parsed as YAML), so the
+YAML file never needs editing for a one-off run:
+
+```bash
+python scripts/run_unet.py --workdir outputs/unet_pca --set model.features=[bands,indices,pca] --set device=mps
+```
+
+### Feature ablation (the research question)
+
+```bash
+python scripts/prepare.py          # fits stats for the union of all ablation feature sets
+python scripts/run_ablation.py --set device=mps
+```
+
+This trains the RF and U-Net on each feature set in `ablation.feature_sets`
+(`bands` → `+indices` → `+pca` → `+sam`) and evaluates each on the MARIDA test
+split and `test_wafrica`. Each cell writes `outputs/ablation/<model>__<features>/results.json`;
+re-running skips finished cells, so an interrupted run resumes (`--force` redoes them).
+Use `--models rf` for a fast first pass.
+
+`outputs/ablation/report/` then holds:
+
+- `results.md`: debris F1 / mIoU per split, the **generalisation gap**
+  (West Africa − MARIDA test), and the debris-F1 gain over bands-only;
+- `results.csv`: every metric, for plotting or further analysis;
+- `debris_f1.png`: grouped bars, MARIDA test vs West Africa, one panel per model.
+
+`–` in the table means the split was not evaluated or has no labelled debris yet,
+which is different from a score of 0. Regenerate with `python scripts/summarize.py`.
+
+Normalisation statistics are looked up by channel name, so one `stats.json`
+serves every feature subset. A missing channel raises an error rather than
+falling back to unnormalised inputs.
 
 ## West African coast test set
 
@@ -105,8 +139,9 @@ python scripts/build_wafrica.py --workdir outputs/testset
 This downloads 256×256 patches (11 MARIDA-equivalent bands resampled to 10 m)
 around six coastal sites — Dakar, Saloum Delta, Gambia, Abidjan, Accra and
 Lagos — and writes empty `_cl`/`_conf` masks plus
-`data/splits/test_wafrica.txt`, which guarantees these patches never enter
-training. Low-cloud scenes (< 10%) are preferred.
+`data/splits/test_wafrica.txt`. Patches are only used for a split that lists
+them explicitly, so these never enter training, statistics or the official test
+split (covered by `tests/test_dataset_io.py::test_held_out_split_never_leaks`). Low-cloud scenes (< 10%) are preferred.
 
 **Labelling:** draw polygons in QGIS/geojson.io, give each feature
 `properties.class` (`"Marine Debris"` or `1`) and optional
