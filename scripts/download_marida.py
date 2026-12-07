@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import os
 import sys
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -20,7 +21,17 @@ def download(url: str, destination: Path) -> None:
     if existing:
         headers["Range"] = f"bytes={existing}-"
     request = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(request, timeout=120) as response:
+    try:
+        response = urllib.request.urlopen(request, timeout=120)
+    except urllib.error.HTTPError as err:
+        if err.code == 416:  # range starts at end of file: already complete
+            return
+        raise
+    with response:
+        if existing and response.status != 206:
+            # Server ignored the Range header and is sending the whole file;
+            # appending it would corrupt the archive, so start over.
+            existing = 0
         total = int(response.headers.get("Content-Length", 0)) + existing
         mode = "ab" if existing else "wb"
         with destination.open(mode) as out:
@@ -51,8 +62,8 @@ def main() -> None:
     parser.add_argument("--no-extract", action="store_true")
     args = parser.parse_args()
 
-    if not args.zip.exists() or args.zip.stat().st_size < 1_000_000:
-        download(args.url, args.zip)
+    if not args.zip.exists() or not zipfile.is_zipfile(args.zip):
+        download(args.url, args.zip)  # fresh download, or resume a partial one
     actual = md5sum(args.zip)
     if args.md5 and actual != args.md5:
         raise SystemExit(f"Checksum mismatch: {actual} != {args.md5}. "
