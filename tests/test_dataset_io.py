@@ -104,3 +104,19 @@ def test_official_split_names_match_patch_files(tmp_path):
     split.write_text("1-12-19_48MYU_0\nS2_14-9-18_16PCC_29\n27-1-19_16PCC_15.tif\n")
     assert assets.parse_split_file(split) == [
         "S2_1-12-19_48MYU_0", "S2_14-9-18_16PCC_29", "S2_27-1-19_16PCC_15"]
+
+
+def test_non_finite_pixels_become_unlabelled_nodata(tmp_path):
+    root = tmp_path / "data" / "patches" / "S2_1-1-24_30PQR"
+    root.mkdir(parents=True)
+    stem = "S2_1-1-24_30PQR_0"
+    img = np.full((11, 32, 32), 0.05, dtype=np.float32)
+    img[3, 0, 0] = np.nan
+    img[:, 1, 1] = np.inf
+    _write(root / f"{stem}.tif", img)
+    _write(root / f"{stem}_cl.tif", np.ones((32, 32)), dtype="uint8")
+    _write(root / f"{stem}_conf.tif", np.ones((32, 32)), dtype="uint8")
+    image, labels, _ = io.read_patch(io.discover_patches(tmp_path / "data")[0])
+    assert np.isfinite(image).all()
+    assert image[:, 0, 0].sum() == 0 and labels[0, 0] == 0 and labels[1, 1] == 0
+    assert labels[5, 5] == 1

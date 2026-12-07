@@ -94,7 +94,15 @@ def read_patch(patch: Patch) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
             conf = src.read(1).astype(np.int64)
     else:
         conf = np.ones((h, w), dtype=np.int64)
-    return image[:11], labels, conf
+    image = image[:11]
+    # A few MARIDA patches hold NaN pixels. Left in, one NaN turns the PCA
+    # fit, the normalisation statistics and the U-Net loss into NaN. Treat
+    # them as nodata and drop any label there so they are never scored.
+    bad = ~np.isfinite(image).all(axis=0)
+    if bad.any():
+        image = np.where(bad[None], 0.0, image).astype(np.float32)
+        labels = np.where(bad, 0, labels)
+    return image, labels, conf
 
 
 def labelled_mask(labels: np.ndarray, conf: np.ndarray,
