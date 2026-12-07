@@ -101,19 +101,6 @@ def target_ids(classes: Optional[Iterable[str]] = None,
     return sorted(ids)
 
 
-def fold_water(mask):
-    """Fold Mixed Water, Wakes, Cloud Shadows and Waves into Marine Water.
-
-    Returns a copy; 0 (unlabelled) is untouched. Without this step those
-    pixels would silently become "unlabelled" under ``aggregate_water``.
-    """
-    import numpy as np
-
-    out = np.array(mask, copy=True)
-    out[np.isin(out, class_array(WATER_AGGREGATION))] = CLASS_TO_ID["Marine Water"]
-    return out
-
-
 def remap_labels(mask, source_ids: Iterable[int]):
     """Remap MARIDA ids to contiguous 1..K training ids, keeping 0 as ignore.
 
