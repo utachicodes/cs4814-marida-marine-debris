@@ -70,3 +70,15 @@ def test_l2a_offset_is_applied():
     # No raster:bands: fall back on the processing baseline.
     assert testset.scale_offset(_Asset(None), _Item("05.11")) == (1e-4, -0.1)
     assert testset.scale_offset(_Asset(None), _Item("02.14")) == (1e-4, 0.0)
+
+
+def test_empty_fraction_counts_only_all_band_nodata():
+    from marida import testset
+
+    a = np.ones((11, 10, 10), dtype=np.float32)
+    assert testset.empty_fraction(a) == 0.0
+    a[:, :, :3] = 0.0                      # a strip outside the footprint
+    assert testset.empty_fraction(a) == 0.3
+    b = np.ones((11, 10, 10), dtype=np.float32)
+    b[0] = 0.0                             # one dark band is not nodata
+    assert testset.empty_fraction(b) == 0.0

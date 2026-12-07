@@ -62,6 +62,18 @@ def query_scenes(site: Dict, stac_config: Dict, start: str, end: str,
     return items
 
 
+# GDAL settings for reading cloud-optimised GeoTIFFs over HTTP.
+COG_ENV: Dict[str, str] = {
+    "GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR",
+    "CPL_VSIL_CURL_ALLOWED_EXTENSIONS": ".tif",
+    "GDAL_HTTP_MERGE_CONSECUTIVE_RANGES": "YES",
+    "GDAL_HTTP_MULTIPLEX": "YES",
+    "GDAL_HTTP_MAX_RETRY": "4",
+    "GDAL_HTTP_RETRY_DELAY": "2",
+    "VSI_CACHE": "TRUE",
+}
+
+
 def scale_offset(asset, item) -> tuple[float, float]:
     """Digital-number to reflectance transform for one STAC band asset.
 
@@ -91,12 +103,25 @@ def _to_reflectance(array: np.ndarray, scale: float = 1e-4,
     return np.clip(arr, 0.0, 1.0)
 
 
+def empty_fraction(bands: Sequence[np.ndarray]) -> float:
+    """Share of pixels that are nodata (zero) in every band.
+
+    A patch centred near a tile edge can extend past the scene footprint;
+    that area is nodata, which wastes labelling effort and feeds meaningless
+    spectra into the indices.
+    """
+    stack = np.stack(list(bands))
+    return float((stack == 0).all(axis=0).mean())
+
+
 def download_patch(item, site: Dict, out_dir: Path, size: int = 256,
-                   resolution: float = 10.0, prefix: str = "") -> Path:
+                   resolution: float = 10.0, prefix: str = "",
+                   max_empty: float = 0.02) -> Path:
     """Clip one STAC scene to a 256x256 patch centred on the site coordinate.
 
     All 11 MARIDA-equivalent bands are resampled to ``resolution`` metres
-    and written with the same band order as the original archive.
+    and written with the same band order as the original archive. Raises if
+    more than ``max_empty`` of the patch lies outside the scene footprint.
     """
     import rasterio
     from rasterio.transform import from_origin
@@ -107,32 +132,38 @@ def download_patch(item, site: Dict, out_dir: Path, size: int = 256,
     if missing:
         raise RuntimeError(f"Scene {item.id} is missing assets: {missing}")
 
-    bands: List[np.ndarray] = []
-    profile = None
-    for band_name in assets.BANDS:
+    def read_band(band_name: str):
         key = STAC_ASSETS[band_name]
-        href = item.assets[key].href
         scale, offset = scale_offset(item.assets[key], item)
-        with rasterio.open(href) as src:
+        with rasterio.open(item.assets[key].href) as src:
             x, y = reproject_coords("EPSG:4326", src.crs, [site["lon"]], [site["lat"]])
             cx, cy = float(x[0]), float(y[0])
             dst_transform = from_origin(cx - size * resolution / 2,
                                         cy + size * resolution / 2,
                                         resolution, resolution)
-            with WarpedVRT(
-                src, crs=src.crs, transform=dst_transform,
-                width=size, height=size, resampling=Resampling.bilinear,
-                nodata=0,
-            ) as vrt:
-                bands.append(_to_reflectance(vrt.read(1), scale, offset))
-                if profile is None:
-                    profile = {
-                        "driver": "GTiff", "height": size, "width": size,
-                        "count": 11, "dtype": "float32", "crs": src.crs,
-                        "transform": dst_transform, "nodata": 0.0,
-                        "compress": "deflate",
-                    }
+            with WarpedVRT(src, crs=src.crs, transform=dst_transform,
+                           width=size, height=size, resampling=Resampling.bilinear,
+                           nodata=0) as vrt:
+                band = _to_reflectance(vrt.read(1), scale, offset)
+            profile = {
+                "driver": "GTiff", "height": size, "width": size,
+                "count": 11, "dtype": "float32", "crs": src.crs,
+                "transform": dst_transform, "nodata": 0.0, "compress": "deflate",
+            }
+        return band, profile
+
+    # Remote COG reads are latency-bound: fetch the 11 bands concurrently and
+    # stop GDAL listing the S3 "directory" or issuing one request per block.
+    from concurrent.futures import ThreadPoolExecutor
+
+    with rasterio.Env(**COG_ENV), ThreadPoolExecutor(max_workers=len(assets.BANDS)) as pool:
+        results = list(pool.map(read_band, assets.BANDS))
+    bands = [band for band, _ in results]
+    profile = results[0][1]
     assert profile is not None
+    empty = empty_fraction(bands)
+    if empty > max_empty:
+        raise RuntimeError(f"{empty:.0%} of the patch is outside the scene footprint")
     out_dir.mkdir(parents=True, exist_ok=True)
     date = item.datetime or datetime.now()
     tile = item.id.split("_")[1] if "_" in item.id else "WA000"
@@ -171,16 +202,21 @@ def build(config: Dict, workdir: str | Path) -> Dict:
 
     for site in sites:
         log.info("Querying %s (%.2f, %.2f)", site["name"], site["lon"], site["lat"])
+        # Over-fetch candidates: some scenes will be rejected (footprint gaps).
         items = query_scenes(site, stac, tc["start"], tc["end"],
-                             stac.get("max_cloud_cover", 10), per_site)
+                             stac.get("max_cloud_cover", 10), per_site * 4)
         if not items:
             log.warning("No scenes found for %s", site["name"])
+        kept = 0
         for i, item in enumerate(items):
+            if kept >= per_site:
+                break
             try:
                 path = download_patch(item, site, patch_dir, size=size, prefix=f"{i:02d}")
             except Exception as exc:  # keep going: one bad scene should not kill the build
                 log.warning("Skipping %s: %s", item.id, exc)
                 continue
+            kept += 1
             stem = path.stem
             stems.append(stem)
             records.append({
