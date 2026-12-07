@@ -122,9 +122,10 @@ class MARIDAPatchDataset(Dataset):
         if self.crop_size and self.crop_size < min(h, w):
             top = int(self._rng.integers(0, h - self.crop_size + 1))
             left = int(self._rng.integers(0, w - self.crop_size + 1))
-            sl = (slice(None), slice(top, top + self.crop_size),
-                  slice(left, left + self.crop_size))
-            image, label, conf = image[sl], label[sl], conf[sl]
+            c = self.crop_size
+            image = image[:, top:top + c, left:left + c]
+            label = label[top:top + c, left:left + c]
+            conf = conf[top:top + c, left:left + c]
 
         if self.augment:
             k = int(self._rng.integers(0, 4))
