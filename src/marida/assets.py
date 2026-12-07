@@ -130,5 +130,9 @@ def parse_split_file(path: Path) -> List[str]:
         for suffix in (".tif", "_cl", "_conf", "_si", "_glcm"):
             if name.endswith(suffix):
                 name = name[: -len(suffix)]
+        # Official MARIDA split files drop the "S2_" prefix that every patch
+        # file name carries (``1-12-19_48MYU_0`` vs ``S2_1-12-19_48MYU_0.tif``).
+        if not name.startswith("S2_"):
+            name = "S2_" + name
         stems.append(name)
     return stems

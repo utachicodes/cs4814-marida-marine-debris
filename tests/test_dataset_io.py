@@ -97,3 +97,10 @@ def test_held_out_split_never_leaks(patch_dir):
 def test_patch_name_metadata(stem, date, tile):
     m = io._PATCH_RE.match(stem)
     assert m and m.group(1) == date and m.group(2).upper() == tile
+
+
+def test_official_split_names_match_patch_files(tmp_path):
+    split = tmp_path / "train_X.txt"
+    split.write_text("1-12-19_48MYU_0\nS2_14-9-18_16PCC_29\n27-1-19_16PCC_15.tif\n")
+    assert assets.parse_split_file(split) == [
+        "S2_1-12-19_48MYU_0", "S2_14-9-18_16PCC_29", "S2_27-1-19_16PCC_15"]
