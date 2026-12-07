@@ -391,6 +391,36 @@ def label_from_geojson(geojson_path: str | Path, data_dir: str | Path,
     return {"labelled_patches": written}
 
 
+def pixel_polygons_to_geojson(annotations: Sequence[Dict], patches: Dict[str, "io.Patch"]) -> Dict:
+    """Pixel-coordinate polygons -> WGS84 GeoJSON features for :func:`label_from_geojson`.
+
+    ``annotations`` items: ``patch`` (stem), ``class``, optional ``confidence``
+    and ``polygon`` as ``[[x, y], ...]`` in pixel coordinates (x right, y down).
+    """
+    import rasterio
+    from rasterio.warp import transform as reproject_coords
+
+    features = []
+    for ann in annotations:
+        stem = ann["patch"]
+        if stem not in patches:
+            raise KeyError(f"Unknown patch {stem!r}")
+        with rasterio.open(patches[stem].image) as src:
+            transform, crs = src.transform, src.crs
+        ring = [list(transform * (float(x), float(y))) for x, y in ann["polygon"]]
+        if ring[0] != ring[-1]:
+            ring.append(ring[0])
+        xs, ys = reproject_coords(crs, "EPSG:4326", [p[0] for p in ring], [p[1] for p in ring])
+        features.append({
+            "type": "Feature",
+            "properties": {"patch": stem, "class": ann["class"],
+                           "confidence": ann.get("confidence", 1),
+                           "note": ann.get("note", "")},
+            "geometry": {"type": "Polygon", "coordinates": [list(zip(xs, ys))]},
+        })
+    return {"type": "FeatureCollection", "features": features}
+
+
 def _contains(patch: io.Patch, lon: float, lat: float) -> bool:
     import rasterio
     from rasterio.warp import transform

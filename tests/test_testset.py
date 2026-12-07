@@ -90,3 +90,42 @@ def test_pick_coastal_window_moves_off_land():
     assert testset.pick_coastal_window(water, np.zeros_like(valid), 32) is None
     # All land: falls back to the least-bad valid window instead of failing.
     assert testset.pick_coastal_window(np.zeros_like(water), valid, 32) is not None
+
+
+def test_pixel_annotations_round_trip_into_masks(tmp_path):
+    """A polygon drawn in pixel coordinates must rasterise onto exactly those pixels."""
+    from marida import testset
+
+    root = tmp_path / "data"
+    folder = root / "patches" / "west_africa"
+    folder.mkdir(parents=True)
+    stem = "S2_01-01-24_31NEH_00"
+    profile = dict(driver="GTiff", height=64, width=64, count=11, dtype="float32",
+                   crs="EPSG:32631", transform=from_origin(500000, 700000, 10, 10))
+    with rasterio.open(folder / f"{stem}.tif", "w", **profile) as dst:
+        dst.write(np.full((11, 64, 64), 0.05, dtype="float32"))
+    patches = io.patch_by_stem(io.discover_patches(root))
+    geo = testset.pixel_polygons_to_geojson(
+        [{"patch": stem, "class": "Marine Water", "confidence": 2,
+          "polygon": [[10, 20], [30, 20], [30, 40], [10, 40]]}], patches)
+    (tmp_path / "a.geojson").write_text(json.dumps(geo))
+    testset.label_from_geojson(tmp_path / "a.geojson", root)
+    (patch,) = io.discover_patches(root)
+    _, label, conf = io.read_patch(patch)
+    expected = np.zeros((64, 64), dtype=bool)
+    expected[20:40, 10:30] = True                       # rows = y, cols = x
+    assert (label == assets.CLASS_TO_ID["Marine Water"]).sum() == expected.sum() == 400
+    assert ((label > 0) == expected).all()
+    assert (conf[expected] == 2).all()
+
+
+def test_debris_false_alarm_rate():
+    import numpy as np
+    from marida.metrics import summarise
+
+    # rows = truth, cols = prediction; classes: Marine Debris, Marine Water
+    cm = np.array([[0, 0], [5, 95]], dtype=float)
+    s = summarise(cm, ["Marine Debris", "Marine Water"])
+    assert s["debris_false_alarm_pixels"] == 5
+    assert s["non_debris_pixels"] == 100
+    assert abs(s["debris_false_alarm_rate"] - 0.05) < 1e-9
