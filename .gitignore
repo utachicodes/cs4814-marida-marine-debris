@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# Data and outputs (large / generated)
+data/
+outputs/
+runs/
+*.tif
+*.tiff
+*.h5
+*.npz
+*.zip
+*.pt
+*.pth
+
+# Editors / OS
+.DS_Store
+.vscode/
+.idea/
