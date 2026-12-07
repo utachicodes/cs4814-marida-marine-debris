@@ -62,12 +62,32 @@ def query_scenes(site: Dict, stac_config: Dict, start: str, end: str,
     return items
 
 
-def _to_reflectance(array: np.ndarray) -> np.ndarray:
-    """Convert Sentinel-2 digital numbers (0-10000) to [0, 1] reflectance."""
+def scale_offset(asset, item) -> tuple[float, float]:
+    """Digital-number to reflectance transform for one STAC band asset.
+
+    Since processing baseline 04.00 (Jan 2022) L2A products store
+    ``DN = 10000 * reflectance + 1000``; Earth Search publishes this as
+    ``raster:bands`` ``scale=0.0001, offset=-0.1`` but does NOT apply it.
+    Ignoring the offset makes every pixel 0.1 too bright, about three times
+    the reflectance of open water, which would fake a domain shift.
+    """
+    bands = asset.to_dict().get("raster:bands") or []
+    if bands and "scale" in bands[0]:
+        return float(bands[0]["scale"]), float(bands[0].get("offset", 0.0))
+    try:
+        baseline = float(item.properties.get("s2:processing_baseline", "0"))
+    except (TypeError, ValueError):
+        baseline = 0.0
+    return 1e-4, (-0.1 if baseline >= 4.0 else 0.0)
+
+
+def _to_reflectance(array: np.ndarray, scale: float = 1e-4,
+                    offset: float = 0.0) -> np.ndarray:
+    """Convert Sentinel-2 digital numbers to [0, 1] reflectance; 0 stays nodata."""
     arr = array.astype(np.float32)
-    finite = arr[np.isfinite(arr)]
-    if finite.size and np.nanmax(finite) > 1.5:
-        arr = arr / 10000.0
+    nodata = ~np.isfinite(arr) | (arr == 0)
+    arr = arr * scale + offset
+    arr[nodata] = 0.0
     return np.clip(arr, 0.0, 1.0)
 
 
@@ -92,6 +112,7 @@ def download_patch(item, site: Dict, out_dir: Path, size: int = 256,
     for band_name in assets.BANDS:
         key = STAC_ASSETS[band_name]
         href = item.assets[key].href
+        scale, offset = scale_offset(item.assets[key], item)
         with rasterio.open(href) as src:
             x, y = reproject_coords("EPSG:4326", src.crs, [site["lon"]], [site["lat"]])
             cx, cy = float(x[0]), float(y[0])
@@ -103,7 +124,7 @@ def download_patch(item, site: Dict, out_dir: Path, size: int = 256,
                 width=size, height=size, resampling=Resampling.bilinear,
                 nodata=0,
             ) as vrt:
-                bands.append(_to_reflectance(vrt.read(1)))
+                bands.append(_to_reflectance(vrt.read(1), scale, offset))
                 if profile is None:
                     profile = {
                         "driver": "GTiff", "height": size, "width": size,
@@ -149,7 +170,7 @@ def build(config: Dict, workdir: str | Path) -> Dict:
     stems: List[str] = []
 
     for site in sites:
-        log.info("Querying %s for %s", site["name"], site["lon"], site["lat"])
+        log.info("Querying %s (%.2f, %.2f)", site["name"], site["lon"], site["lat"])
         items = query_scenes(site, stac, tc["start"], tc["end"],
                              stac.get("max_cloud_cover", 10), per_site)
         if not items:

@@ -45,3 +45,28 @@ def test_label_from_geojson_reprojects_wgs84(tmp_path):
         conf = src.read(1)
     assert int((labels == assets.CLASS_TO_ID["Marine Debris"]).sum()) > 0
     assert int((conf == 1).sum()) == int((labels > 0).sum())
+
+
+class _Asset:
+    def __init__(self, bands):
+        self._bands = bands
+
+    def to_dict(self):
+        return {"raster:bands": self._bands} if self._bands is not None else {}
+
+
+class _Item:
+    def __init__(self, baseline):
+        self.properties = {"s2:processing_baseline": baseline}
+
+
+def test_l2a_offset_is_applied():
+    from marida import testset
+
+    dn = np.array([[0, 1000, 1300, 11000]], dtype=np.uint16)
+    # Earth Search metadata (baseline >= 04.00): DN 1300 -> reflectance 0.03.
+    s, o = testset.scale_offset(_Asset([{"scale": 0.0001, "offset": -0.1}]), _Item("05.11"))
+    np.testing.assert_allclose(testset._to_reflectance(dn, s, o), [[0, 0, 0.03, 1.0]], atol=1e-6)
+    # No raster:bands: fall back on the processing baseline.
+    assert testset.scale_offset(_Asset(None), _Item("05.11")) == (1e-4, -0.1)
+    assert testset.scale_offset(_Asset(None), _Item("02.14")) == (1e-4, 0.0)
