@@ -26,7 +26,7 @@ def confusion_matrix(y_true: np.ndarray, y_pred: np.ndarray,
     true, pred = true[valid], pred[valid]
     mask = (true >= 1) & (true <= num_classes)
     true, pred = true[mask], pred[mask]
-    flat = (true - 1).astype(np.int64) * num_classes + pred.astype(np.int64)
+    flat = (true - 1).astype(np.int64) * num_classes + (pred - 1).astype(np.int64)
     bincount = np.bincount(flat, minlength=num_classes**2)
     return bincount[: num_classes**2].reshape(num_classes, num_classes)
 
