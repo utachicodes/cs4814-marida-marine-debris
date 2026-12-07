@@ -74,7 +74,7 @@ def train(config: Dict, workdir: str | Path) -> Dict:
         base_channels=config["model"].get("base_channels", 32),
         dropout=config["model"].get("dropout", 0.0),
     ).to(device)
-    log.info("Model parameters: %,d", models.count_parameters(model))
+    log.info("Model parameters: %s", f"{models.count_parameters(model):,}")
 
     support = np.asarray(stats.get("class_support", [0] * len(target_ids)), dtype=np.float64)[:len(target_ids)]
     weights = class_weights(support, len(target_ids), config["train"].get("weight_mode", "inverse_sqrt")).to(device)
