@@ -87,3 +87,13 @@ def test_held_out_split_never_leaks(patch_dir):
 
     wa_only = io.build_split_index(root, ["test_wafrica"])
     assert wa_only["test_wafrica"] == [wa_stem]
+
+
+@pytest.mark.parametrize("stem,date,tile", [
+    ("S2_1-12-19_48MYU_0", "1-12-19", "48MYU"),     # real MARIDA name
+    ("S2_14-9-18_16PCC_29", "14-9-18", "16PCC"),
+    ("S2_05-03-24_28PCC_0", "05-03-24", "28PCC"),   # West Africa naming
+])
+def test_patch_name_metadata(stem, date, tile):
+    m = io._PATCH_RE.match(stem)
+    assert m and m.group(1) == date and m.group(2).upper() == tile

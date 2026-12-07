@@ -13,7 +13,7 @@ from .utils import get_logger
 
 log = get_logger(__name__)
 
-_PATCH_RE = re.compile(r"^S2_(\d{2}-\d{2}-\d{2})_([0-9A-Za-z]+)", re.IGNORECASE)
+_PATCH_RE = re.compile(r"^S2_(\d{1,2}-\d{1,2}-\d{2})_([0-9A-Za-z]+)", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
