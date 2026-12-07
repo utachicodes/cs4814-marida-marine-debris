@@ -26,6 +26,10 @@ METRICS = [
 SPLIT_LABELS = {"test": "MARIDA test", "test_wafrica": "West Africa"}
 
 
+
+def _model_label(model: str) -> str:
+    return {"rf": "RF", "unet": "U-Net"}.get(model, model.upper())
+
 def collect(workdir: str | Path) -> List[Dict]:
     """Load every ``*/results.json`` under an ablation directory."""
     records = []
@@ -97,7 +101,7 @@ def markdown_table(rows: Sequence[Dict]) -> str:
     lines = ["| " + " | ".join(header) + " |",
              "|" + "|".join([":--", ":--"] + ["--:"] * (len(header) - 2)) + "|"]
     for r in rows:
-        cells = [r["model"].upper(), r["features"],
+        cells = [_model_label(r["model"]), r["features"],
                  _fmt(r["test/debris_f1"]), _fmt(r["test_wafrica/debris_f1"]),
                  _fmt(r["gap/debris_f1"], True),
                  _fmt(r["delta_vs_bands/test"], True),
@@ -237,7 +241,7 @@ def seed_table(rows: Sequence[Dict], metric: str = "Debris F1") -> str:
              "|:--|:--|--:|--:|--:|"]
     for r in rows:
         sd = "–" if r["sd"] is None else f"{r['sd']:.3f}"
-        lines.append(f"| {r['model'].upper()} | {r['features']} | {r['n']} | "
+        lines.append(f"| {_model_label(r['model'])} | {r['features']} | {r['n']} | "
                      f"{r['mean']:.3f} ± {sd} | {r['min']:.3f}–{r['max']:.3f} |")
     return "\n".join(lines)
 
