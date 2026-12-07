@@ -37,7 +37,9 @@ hold up on a new coastal region absent from the benchmark.
 4. **Random Forest baseline:** per-pixel classifier on bands + engineered
    channels, balanced class weights.
 5. **U-Net:** 4-level encoder/decoder, input = bands + indices (+ PCA/SAM),
-   class-weighted cross-entropy with `ignore_index=0`.
+   class-weighted cross-entropy. Labels 1..K are shifted to logits 0..K-1 and
+   unlabelled pixels (0 → -1) are skipped with `ignore_index=-1`; predictions
+   are `argmax + 1`.
 6. **Evaluation:** per-class F1 and IoU, `mean_iou_present`, frequency-weighted
    IoU; debris-only precision/recall/F1/IoU.
 
