@@ -10,6 +10,7 @@ data:
   aggregate_water: true    # fold Mixed Water/Wakes/Cloud Shadows/Waves into Marine Water
   binary_debris: false     # true = Marine Debris only
   max_confidence: 2        # keep High + Moderate annotations (exclude Low)
+  pca_components: 3
 
 model:
   features: [bands, indices]   # optional: pca, sam (requires prepared stats)
@@ -24,6 +25,16 @@ train:
   weight_decay: 0.0001
   weight_mode: inverse_sqrt
   num_workers: 0
+
+ablation:
+  # scripts/run_ablation.py trains each model on each feature set and evaluates
+  # on MARIDA test + West Africa; prepare.py fits stats for the union of these.
+  feature_sets:
+    - [bands]
+    - [bands, indices]
+    - [bands, indices, pca]
+    - [bands, indices, pca, sam]
+  save_predictions: false   # true = write masks/quick-looks for every U-Net cell
 
 rf:
   n_estimators: 150
