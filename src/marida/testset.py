@@ -74,23 +74,25 @@ COG_ENV: Dict[str, str] = {
 }
 
 
-def scale_offset(asset, item) -> tuple[float, float]:
-    """Digital-number to reflectance transform for one STAC band asset.
-
-    Since processing baseline 04.00 (Jan 2022) L2A products store
-    ``DN = 10000 * reflectance + 1000``; Earth Search publishes this as
-    ``raster:bands`` ``scale=0.0001, offset=-0.1`` but does NOT apply it.
-    Ignoring the offset makes every pixel 0.1 too bright, about three times
-    the reflectance of open water, which would fake a domain shift.
-    """
+def asset_scale(asset) -> float:
+    """Digital-number scale from ``raster:bands`` (default 1e-4)."""
     bands = asset.to_dict().get("raster:bands") or []
-    if bands and "scale" in bands[0]:
-        return float(bands[0]["scale"]), float(bands[0].get("offset", 0.0))
-    try:
-        baseline = float(item.properties.get("s2:processing_baseline", "0"))
-    except (TypeError, ValueError):
-        baseline = 0.0
-    return 1e-4, (-0.1 if baseline >= 4.0 else 0.0)
+    return float(bands[0].get("scale", 1e-4)) if bands else 1e-4
+
+
+def data_has_offset(raw_bands: Sequence[np.ndarray], threshold: int = 1000) -> bool:
+    """Decide from the pixels whether DNs carry the +1000 L2A offset.
+
+    Since processing baseline 04.00, ESA stores ``DN = 10000 * rho + 1000``,
+    but Earth Search's COGs are already harmonised: open ocean reads ~50 in
+    B08, not ~1050, even though ``raster:bands`` still advertises
+    ``offset=-0.1``. Trusting that metadata would clip dark water to zero.
+    Every coastal patch holds dark water or shadow, so if even the darkest
+    1% of valid pixels across all bands sit at or above 1000, the offset is
+    present; otherwise it is not.
+    """
+    valid = np.concatenate([b[b > 0].ravel() for b in raw_bands])
+    return bool(valid.size) and float(np.percentile(valid, 1)) >= threshold
 
 
 def _to_reflectance(array: np.ndarray, scale: float = 1e-4,
@@ -134,7 +136,6 @@ def download_patch(item, site: Dict, out_dir: Path, size: int = 256,
 
     def read_band(band_name: str):
         key = STAC_ASSETS[band_name]
-        scale, offset = scale_offset(item.assets[key], item)
         with rasterio.open(item.assets[key].href) as src:
             x, y = reproject_coords("EPSG:4326", src.crs, [site["lon"]], [site["lat"]])
             cx, cy = float(x[0]), float(y[0])
@@ -144,7 +145,7 @@ def download_patch(item, site: Dict, out_dir: Path, size: int = 256,
             with WarpedVRT(src, crs=src.crs, transform=dst_transform,
                            width=size, height=size, resampling=Resampling.bilinear,
                            nodata=0) as vrt:
-                band = _to_reflectance(vrt.read(1), scale, offset)
+                band = vrt.read(1)
             profile = {
                 "driver": "GTiff", "height": size, "width": size,
                 "count": 11, "dtype": "float32", "crs": src.crs,
@@ -158,8 +159,11 @@ def download_patch(item, site: Dict, out_dir: Path, size: int = 256,
 
     with rasterio.Env(**COG_ENV), ThreadPoolExecutor(max_workers=len(assets.BANDS)) as pool:
         results = list(pool.map(read_band, assets.BANDS))
-    bands = [band for band, _ in results]
+    raw = [band for band, _ in results]
     profile = results[0][1]
+    offset = -0.1 if data_has_offset(raw) else 0.0
+    scale = asset_scale(item.assets[STAC_ASSETS[assets.BANDS[0]]])
+    bands = [_to_reflectance(b, scale, offset) for b in raw]
     assert profile is not None
     empty = empty_fraction(bands)
     if empty > max_empty:
