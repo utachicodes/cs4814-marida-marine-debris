@@ -174,6 +174,10 @@ def spectral_angle(image: np.ndarray, reference: np.ndarray) -> np.ndarray:
     pix_norm[pix_norm < 1e-8] = 1e-8
     cosine = (flat @ ref.T) / (pix_norm * ref_norm.T)  # (pixels, R)
     cosine = np.clip(cosine, -1.0, 1.0)
+    # arccos is very steep near +/-1: snap float32 rounding noise to the
+    # exact endpoints so an identical spectrum gets an angle of exactly 0.
+    cosine = np.where(cosine > 1.0 - 1e-6, 1.0, cosine)
+    cosine = np.where(cosine < -1.0 + 1e-6, -1.0, cosine)
     angles = np.arccos(cosine).T.reshape(ref.shape[0], *arr.shape[1:])
     return angles.astype(np.float32)
 
