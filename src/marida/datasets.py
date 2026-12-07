@@ -149,11 +149,13 @@ class MARIDAPatchDataset(Dataset):
 
 def split_patches(patches: Sequence[io.Patch],
                   split_index: Dict[str, List[str]],
-                  include_unlisted: str = "train") -> Dict[str, List[io.Patch]]:
-    """Partition patches using the official split files.
+                  include_unlisted: Optional[str] = None) -> Dict[str, List[io.Patch]]:
+    """Partition patches using the split files.
 
-    Patches missing from every split file are appended to ``include_unlisted``
-    (default: train) so custom West African test patches stay out of training.
+    Patches missing from every requested split are dropped by default. They
+    are typically held-out data (e.g. ``patches/west_africa``) whose split was
+    not requested, and silently folding them into ``train`` would leak the
+    test set into training. Pass ``include_unlisted`` to opt in explicitly.
     """
     by_stem = io.patch_by_stem(patches)
     result: Dict[str, List[io.Patch]] = {}
@@ -162,8 +164,10 @@ def split_patches(patches: Sequence[io.Patch],
         result[name] = [by_stem[s] for s in stems if s in by_stem]
         used.update(p.stem for p in result[name])
     leftovers = [p for p in patches if p.stem not in used]
-    if leftovers:
-        bucket = result.setdefault(include_unlisted, [])
-        bucket.extend(leftovers)
+    if leftovers and include_unlisted:
+        result.setdefault(include_unlisted, []).extend(leftovers)
         log.info("Assigned %d unlisted patches to %s", len(leftovers), include_unlisted)
+    elif leftovers:
+        log.info("Ignoring %d patches not listed in splits %s",
+                 len(leftovers), sorted(split_index))
     return result

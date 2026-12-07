@@ -112,7 +112,10 @@ def build_split_index(data_dir: str | Path,
     split_dir = root / "splits"
     result: Dict[str, List[str]] = {}
     for name in splits:
-        candidates = list(split_dir.glob(f"{name}*.txt"))
+        # Exact match only: MARIDA ships ``train_X.txt``; a loose ``test*``
+        # glob would also swallow ``test_wafrica.txt`` into the official test.
+        candidates = [f for f in (split_dir / f"{name}.txt", split_dir / f"{name}_X.txt")
+                      if f.exists()]
         if not candidates:
             log.warning("No %s split file found in %s", name, split_dir)
             result[name] = []

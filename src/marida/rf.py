@@ -130,7 +130,7 @@ def run(config: Dict, workdir: str | Path) -> Dict:
     if "test_wafrica" not in split_names:
         split_names = list(split_names) + ["test_wafrica"]
     split_index = io.build_split_index(data_dir, split_names)
-    groups = datasets.split_patches(patches, split_index, include_unlisted="train")
+    groups = datasets.split_patches(patches, split_index)
     stats = json.loads(Path(config["data"]["stats"]).read_text()) if config["data"].get("stats") else {}
 
     target_ids = assets.target_ids(

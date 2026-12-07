@@ -67,3 +67,23 @@ def test_split_index(patch_dir):
     assert splits["train"] == [stem]
     groups = datasets.split_patches(io.discover_patches(root), splits)
     assert [p.stem for p in groups["train"]] == [stem]
+
+
+def test_held_out_split_never_leaks(patch_dir):
+    """West Africa patches must stay out of train and out of the official test."""
+    root, stem = patch_dir
+    wa = root / "patches" / "west_africa"
+    wa.mkdir(parents=True)
+    wa_stem = "S2_05-03-24_28PCC_0"
+    _write(wa / f"{wa_stem}.tif", np.full((11, 32, 32), 0.05))
+    (root / "splits" / "test.txt").write_text("")
+    (root / "splits" / "test_wafrica.txt").write_text(wa_stem + "\n")
+
+    splits = io.build_split_index(root, ["train", "val", "test"])
+    assert wa_stem not in splits["test"]
+    groups = datasets.split_patches(io.discover_patches(root), splits)
+    assert [p.stem for p in groups["train"]] == [stem]
+    assert wa_stem not in {p.stem for g in groups.values() for p in g}
+
+    wa_only = io.build_split_index(root, ["test_wafrica"])
+    assert wa_only["test_wafrica"] == [wa_stem]
