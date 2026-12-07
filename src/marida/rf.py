@@ -38,8 +38,9 @@ def extract_training_set(patches: Sequence[io.Patch],
         feats = (feats - builder.mean[:, None, None]) / builder.std[:, None, None]
         flat = np.nan_to_num(feats).reshape(feats.shape[0], -1).T
         valid = io.labelled_mask(label, conf, builder.max_confidence)
-        for new_id, old_id in enumerate(builder.target_ids, start=1):
-            idx = np.flatnonzero(valid & (label == old_id))
+        target = assets.remap_labels(label, builder.target_ids)
+        for new_id in range(1, len(builder.target_ids) + 1):
+            idx = np.flatnonzero(valid & (target == new_id))
             if idx.size == 0:
                 continue
             if idx.size > max_per_class_per_patch:
@@ -95,8 +96,7 @@ def evaluate_split(model: RandomForestClassifier, builder: datasets.MARIDAPatchD
     for patch in patches:
         marida, pred = predict_patch(model, builder, patch)
         _, label, conf = io.read_patch(patch)
-        old_to_new = {old: i for i, old in enumerate(builder.target_ids, start=1)}
-        mapped = np.where(label > 0, np.vectorize(old_to_new.get)(label, 0), 0).astype(np.int64)
+        mapped = assets.remap_labels(label, builder.target_ids)
         valid = io.labelled_mask(label, conf, builder.max_confidence)
         mapped = np.where(valid, mapped, 0)
         cm += metrics.confusion_matrix(mapped, pred, k)

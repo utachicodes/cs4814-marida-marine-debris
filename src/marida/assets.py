@@ -101,18 +101,39 @@ def target_ids(classes: Optional[Iterable[str]] = None,
     return sorted(ids)
 
 
-def remap_labels(mask, source_ids: Iterable[int]):
-    """Remap MARIDA ids to contiguous 1..K training ids, keeping 0 as ignore.
+def fold_water(mask):
+    """Fold Mixed Water, Wakes, Cloud Shadows and Waves into Marine Water.
 
-    Accepts a numpy array; returns a int64 array of the same shape.
+    Returns a copy; 0 (unlabelled) is untouched. Without this step those
+    pixels would silently become "unlabelled" under ``aggregate_water``.
     """
     import numpy as np
 
+    out = np.array(mask, copy=True)
+    out[np.isin(out, class_array(WATER_AGGREGATION))] = CLASS_TO_ID["Marine Water"]
+    return out
+
+
+def remap_labels(mask, source_ids: Iterable[int]):
+    """Remap MARIDA ids to contiguous 1..K training ids, keeping 0 as ignore.
+
+    When Marine Water is a target but the water sub-classes in
+    ``WATER_AGGREGATION`` are not (the ``aggregate_water`` setting), those
+    pixels are folded into Marine Water instead of being dropped. Any other
+    id outside ``source_ids`` maps to 0 (ignored). Returns int64.
+    """
+    import numpy as np
+
+    source_ids = list(source_ids)
     lookup = np.zeros(256, dtype=np.int64)
     for new_id, old_id in enumerate(source_ids, start=1):
         lookup[old_id] = new_id
-    out = lookup[np.asarray(mask).astype(np.int64)]
-    return out
+    water = CLASS_TO_ID["Marine Water"]
+    if water in source_ids:
+        for old_id in class_array(WATER_AGGREGATION):
+            if old_id not in source_ids:
+                lookup[old_id] = lookup[water]
+    return lookup[np.asarray(mask).astype(np.int64)]
 
 
 def parse_split_file(path: Path) -> List[str]:

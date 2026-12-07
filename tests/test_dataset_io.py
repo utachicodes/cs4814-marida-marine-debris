@@ -120,3 +120,16 @@ def test_non_finite_pixels_become_unlabelled_nodata(tmp_path):
     assert np.isfinite(image).all()
     assert image[:, 0, 0].sum() == 0 and labels[0, 0] == 0 and labels[1, 1] == 0
     assert labels[5, 5] == 1
+
+
+def test_aggregate_water_folds_instead_of_dropping():
+    ids = assets.target_ids(aggregate_water=True)
+    water_new = ids.index(assets.CLASS_TO_ID["Marine Water"]) + 1
+    raw = np.array([0, 1, 7, 12, 13, 14, 15, 11])
+    out = assets.remap_labels(raw, ids)
+    assert out[0] == 0 and out[1] == 1
+    assert (out[2:7] == water_new).all()          # Waves/Shadows/Wakes/Mixed -> water
+    assert out[7] == ids.index(11) + 1
+    # Without aggregation every class keeps its own id.
+    full = assets.target_ids(aggregate_water=False)
+    assert assets.remap_labels(raw, full).tolist() == [0, 1, 7, 12, 13, 14, 15, 11]
