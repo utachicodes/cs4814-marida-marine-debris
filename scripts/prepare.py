@@ -58,8 +58,8 @@ def main() -> None:
         sample = train[: args.max_reference_patches]
         refs = spectral.class_reference_spectra(
             (io.read_patch(p)[0] for p in sample),
-            (io.read_patch(p)[1] for p in sample),
-            target_ids,
+            (assets.remap_labels(io.read_patch(p)[1], target_ids) for p in sample),
+            list(range(1, len(target_ids) + 1)),
         )
 
     stats: dict = {
@@ -86,17 +86,22 @@ def main() -> None:
     rng = np.random.default_rng(config.get("seed", 42))
     samples: List[np.ndarray] = []
     support = np.zeros(len(target_ids), dtype=np.int64)
-    for patch in train:
-        image, label, conf = io.read_patch(patch)
-        feats = builder._features(image)
-        flat = feats.reshape(feats.shape[0], -1).T
-        idx = rng.choice(flat.shape[0], min(args.samples_per_patch, flat.shape[0]), replace=False)
-        samples.append(flat[idx])
+    # Normalisation needs only a sample of pixels, but class support drives
+    # the loss weights, so it is counted over EVERY training patch. (Stopping
+    # both at the sample cap counted ~62 of 694 patches: 25 debris pixels.)
+    max_samples = 250_000
+    order = rng.permutation(len(train))
+    for k in order:
+        image, label, conf = io.read_patch(train[k])
         valid = io.labelled_mask(label, conf, builder.max_confidence)
-        for new_id, old_id in enumerate(target_ids, start=1):
-            support[new_id - 1] += int((valid & (label == old_id)).sum())
-        if len(samples) * args.samples_per_patch >= 250_000:
-            break
+        target = assets.remap_labels(label, target_ids)
+        support += np.bincount(target[valid], minlength=len(target_ids) + 1)[1:].astype(np.int64)
+        if len(samples) * args.samples_per_patch < max_samples:
+            feats = builder._features(image)
+            flat = feats.reshape(feats.shape[0], -1).T
+            flat = flat[image.any(axis=0).ravel()]  # skip nodata pixels
+            idx = rng.choice(flat.shape[0], min(args.samples_per_patch, flat.shape[0]), replace=False)
+            samples.append(flat[idx])
 
     all_samples = np.concatenate(samples, axis=0)
     all_samples = np.clip(all_samples, -8, 8)
