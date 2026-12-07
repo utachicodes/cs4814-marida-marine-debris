@@ -1,0 +1,133 @@
+"""Inference, per-class metrics, prediction rasters and quick-look figures."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+
+import numpy as np
+import torch
+
+from . import assets, io, metrics
+from .utils import get_logger
+
+log = get_logger("marida.eval")
+
+
+@torch.no_grad()
+def predict_dataset(model: torch.nn.Module,
+                    dataset: Iterable,
+                    device: torch.device,
+                    prediction_dir: str | Path | None = None,
+                    figures_dir: str | Path | None = None,
+                    save_predictions: bool = False) -> Tuple[np.ndarray, Dict]:
+    """Run the model over every patch and accumulate a confusion matrix.
+
+    Prediction rasters use the original MARIDA class ids (1-15); the returned
+    confusion matrix uses contiguous ids in ``dataset.target_ids`` order.
+    """
+    was_training = model.training
+    model.eval()
+    prediction_dir = Path(prediction_dir) if prediction_dir else None
+    figures_dir = Path(figures_dir) if figures_dir else None
+    if save_predictions:
+        for d in (prediction_dir, figures_dir):
+            if d:
+                d.mkdir(parents=True, exist_ok=True)
+
+    cm = np.zeros((len(dataset.target_ids), len(dataset.target_ids)), dtype=np.int64)
+    details: Dict[str, Dict] = {}
+    for idx in range(len(dataset)):
+        x, y, valid = dataset[idx]
+        patch = dataset.patches[idx]
+        x = x.unsqueeze(0).to(device)
+        pred_contiguous = model(x).argmax(dim=1)[0].cpu().numpy().astype(np.int64)
+        cm += metrics.confusion_matrix(y.numpy(), pred_contiguous, len(dataset.target_ids))
+
+        pred_marida = np.zeros_like(pred_contiguous, dtype=np.uint8)
+        for new_id, old_id in enumerate(dataset.target_ids, start=1):
+            pred_marida[pred_contiguous == new_id] = old_id
+
+        image, label, conf = io.read_patch(patch)
+        details[patch.stem] = {
+            "labelled_pixels": int((label > 0).sum()),
+            "usable_pixels": int(valid.numpy().sum()),
+            "predicted_debris_pixels": int((pred_marida == 1).sum()),
+        }
+
+        if save_predictions and prediction_dir:
+            out = prediction_dir / f"{patch.stem}_pred.tif"
+            _write_raster(out, pred_marida, patch)
+        if save_predictions and figures_dir:
+            _quicklook(image, pred_marida, figures_dir / f"{patch.stem}.png",
+                       label=label)
+
+    if was_training:
+        model.train()
+    return cm, details
+
+
+def evaluate_model(model: torch.nn.Module,
+                   dataset,
+                   device: torch.device | str = "cpu",
+                   class_names: Optional[Sequence[str]] = None,
+                   **kwargs) -> Dict:
+    """Convenience wrapper returning scalar and per-class metrics."""
+    device = torch.device(device)
+    cm, details = predict_dataset(model, dataset, device, **kwargs)
+    names = list(class_names) if class_names else [assets.ID_TO_CLASS[c] for c in dataset.target_ids]
+    summary = metrics.summarise(cm, names)
+    summary["patches"] = len(dataset)
+    summary["confusion_matrix"] = cm.tolist()
+    summary["per_patch"] = details
+    return summary
+
+
+def _write_raster(path: Path, array: np.ndarray, patch: io.Patch) -> None:
+    import rasterio
+
+    with rasterio.open(patch.image) as src:
+        profile = src.profile.copy()
+    profile.update(dtype="uint8", count=1, nodata=0, compress="deflate")
+    with rasterio.open(path, "w", **profile) as dst:
+        dst.write(array.astype(np.uint8), 1)
+
+
+def _quicklook(image: np.ndarray, pred: np.ndarray, path: Path,
+               label: Optional[np.ndarray] = None) -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import ListedColormap
+
+    rgb = np.stack([image[3], image[2], image[1]], axis=-1)
+    rgb = np.clip(rgb / 0.15, 0, 1)
+    fig, ax = plt.subplots(figsize=(6, 6))
+    ax.imshow(rgb)
+    colour = np.array([1, 0, 0, 0.55])
+    overlay = np.zeros((*pred.shape, 4), dtype=np.float32)
+    overlay[pred == 1] = colour
+    ax.imshow(overlay)
+    ax.set_title(patch_title(path, label))
+    ax.axis("off")
+    fig.tight_layout()
+    fig.savefig(path, dpi=120)
+    plt.close(fig)
+
+
+def patch_title(path: Path, label: Optional[np.ndarray]) -> str:
+    n = int((label == 1).sum()) if label is not None else 0
+    suffix = f" | GT debris: {n} px" if label is not None else ""
+    return path.stem + suffix
+
+
+def confusion_report(summary: Dict, class_names: Sequence[str]) -> str:
+    cm = np.asarray(summary["confusion_matrix"], dtype=np.int64)
+    return metrics.format_table(cm, class_names)
+
+
+def write_metrics(summary: Dict, path: str | Path) -> None:
+    from .utils import write_json
+
+    write_json(summary, path)
