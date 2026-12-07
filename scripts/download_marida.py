@@ -47,9 +47,15 @@ def download(url: str, destination: Path, attempts: int = 20) -> None:
         request = urllib.request.Request(url, headers=headers)
         try:
             with urllib.request.urlopen(request, timeout=90) as response:
-                # If the server ignored our Range header, restart cleanly.
-                mode = "ab" if (existing and response.status == 206) else "wb"
-                if mode == "wb":
+                # Only append when the server confirms it is sending bytes from
+                # exactly the offset we asked for; otherwise restart cleanly.
+                content_range = response.headers.get("Content-Range", "")
+                requested = existing if existing else 0
+                confirmed = (response.status == 206 and
+                             content_range.startswith(f"bytes {requested}-"))
+                can_append = existing > 0 and confirmed
+                mode = "ab" if can_append else "wb"
+                if not can_append:
                     existing = 0
                 with destination.open(mode) as out:
                     while chunk := response.read(1 << 20):
@@ -85,18 +91,28 @@ def main() -> None:
     parser.add_argument("--zip", type=Path, default=Path("data/MARIDA.zip"))
     parser.add_argument("--extract-to", type=Path, default=Path("data"))
     parser.add_argument("--no-extract", action="store_true")
+    parser.add_argument("--force", action="store_true",
+                        help="Delete any partial/corrupt archive and start over")
     args = parser.parse_args()
 
-    if not args.zip.exists() or args.zip.stat().st_size < 1_000_000:
+    if args.force and args.zip.exists():
+        args.zip.unlink()
+
+    for round_no in range(1, 4):
+        # A partial download from an earlier interruption is resumed; a
+        # wrong-sized or corrupt archive is restarted from scratch.
         download(args.url, args.zip)
+        if not args.zip.exists():
+            continue
+        actual = md5sum(args.zip)
+        if not args.md5 or actual == args.md5:
+            print(f"Checksum OK ({actual})")
+            break
+        print(f"Checksum mismatch on round {round_no}: {actual} != {args.md5}",
+              file=sys.stderr)
+        args.zip.unlink(missing_ok=True)
     else:
-        # Partial download from an earlier interruption: resume it.
-        download(args.url, args.zip)
-    actual = md5sum(args.zip)
-    if args.md5 and actual != args.md5:
-        raise SystemExit(f"Checksum mismatch: {actual} != {args.md5}. "
-                         "Delete the archive and retry.")
-    print(f"Checksum OK ({actual})")
+        raise SystemExit("Could not download a valid MARIDA archive after 3 attempts")
 
     if not args.no_extract:
         args.extract_to.mkdir(parents=True, exist_ok=True)
