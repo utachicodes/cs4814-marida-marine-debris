@@ -131,3 +131,61 @@ def write_metrics(summary: Dict, path: str | Path) -> None:
     from .utils import write_json
 
     write_json(summary, path)
+
+
+def evaluate_checkpoint(checkpoint_path: str | Path, split: str, config: Dict,
+                        workdir: str | Path | None = None,
+                        save_predictions: bool = True,
+                        device: str | None = None) -> Optional[Dict]:
+    """Evaluate a saved U-Net on one split; returns ``None`` if the split is empty.
+
+    Architecture, features and target classes come from the checkpoint's own
+    config, so a checkpoint loads correctly whatever the current YAML says.
+    Data location and statistics come from ``config``.
+    """
+    import json
+
+    from . import datasets, models
+
+    ckpt = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+    trained = ckpt.get("config", config)
+    target_ids = assets.target_ids(
+        trained["data"].get("classes"),
+        aggregate_water=trained["data"].get("aggregate_water", False),
+        binary_debris=trained["data"].get("binary_debris", False),
+    )
+    features = trained["model"].get("features", ["bands", "indices"])
+
+    data_dir = Path(config["data"]["root"])
+    groups = datasets.split_patches(io.discover_patches(data_dir),
+                                    io.build_split_index(data_dir, [split]))
+    selected = groups.get(split, [])
+    if not selected:
+        log.warning("No patches in split %r; skipping", split)
+        return None
+    stats_path = config["data"].get("stats")
+    stats = json.loads(Path(stats_path).read_text()) if stats_path else {}
+    dataset = datasets.MARIDAPatchDataset(
+        selected, features=features, stats=stats, target_ids=target_ids,
+        max_confidence=trained["data"].get("max_confidence", 2),
+    )
+    model = models.UNet(in_channels=len(dataset.channel_names), num_classes=len(target_ids),
+                        base_channels=trained["model"].get("base_channels", 32),
+                        dropout=trained["model"].get("dropout", 0.0))
+    model.load_state_dict(ckpt["model_state_dict"])
+    dev = torch.device(device or config.get("device", "cpu"))
+    model.to(dev)
+
+    names = [assets.ID_TO_CLASS[c] for c in target_ids]
+    out = Path(workdir) / split if workdir else None
+    summary = evaluate_model(
+        model, dataset, dev, class_names=names,
+        prediction_dir=out / "masks" if out else None,
+        figures_dir=out / "figures" if out else None,
+        save_predictions=save_predictions and out is not None,
+    )
+    summary["class_names"] = names
+    summary["features"] = features
+    if out:
+        write_metrics(summary, out / "metrics.json")
+    return summary
