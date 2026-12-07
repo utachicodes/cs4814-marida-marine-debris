@@ -26,9 +26,9 @@ METRICS = [
 SPLIT_LABELS = {"test": "MARIDA test", "test_wafrica": "West Africa"}
 
 
-
 def _model_label(model: str) -> str:
     return {"rf": "RF", "unet": "U-Net"}.get(model, model.upper())
+
 
 def collect(workdir: str | Path) -> List[Dict]:
     """Load every ``*/results.json`` under an ablation directory."""
