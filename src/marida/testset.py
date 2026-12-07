@@ -116,19 +116,20 @@ def empty_fraction(bands: Sequence[np.ndarray]) -> float:
     return float((stack == 0).all(axis=0).mean())
 
 
-def pick_coastal_window(nir: np.ndarray, window: int, water_dn: float,
+def pick_coastal_window(water: np.ndarray, valid: np.ndarray, window: int,
                         target: tuple = (0.4, 0.9), step: int = 2) -> Optional[tuple]:
     """Choose the window to centre a patch on, from a coarse NIR grid.
 
     Site coordinates are city or estuary centres, so a patch centred on them
-    can be all land. Water is dark in NIR (``0 < DN < water_dn``). Among
-    fully valid windows whose water fraction lies in ``target`` (sea plus a
+    can be all land. Among fully ``valid`` windows whose ``water``
+    fraction lies in ``target`` (sea plus a
     stretch of coast), return the one nearest the grid centre as
     ``(row, col, water_fraction)`` of its centre; else the most coastal
     window available; ``None`` if nothing is valid.
     """
-    valid = (nir > 0).astype(np.float64)
-    water = ((nir > 0) & (nir < water_dn)).astype(np.float64)
+    nir_shape = water.shape
+    valid = np.asarray(valid, dtype=np.float64)
+    water = (np.asarray(water, dtype=bool) & (valid > 0)).astype(np.float64)
 
     def window_sums(a):
         ii = np.pad(a.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
@@ -143,7 +144,7 @@ def pick_coastal_window(nir: np.ndarray, window: int, water_dn: float,
     rows, cols = np.indices(wfrac.shape)
     centre_r = rows * step + window / 2
     centre_c = cols * step + window / 2
-    mid = nir.shape[0] / 2, nir.shape[1] / 2
+    mid = nir_shape[0] / 2, nir_shape[1] / 2
     dist = np.hypot(centre_r - mid[0], centre_c - mid[1])
     good = ok & (wfrac >= target[0]) & (wfrac <= target[1])
     if good.any():
@@ -161,20 +162,32 @@ def coastal_centre(item, site: Dict, search_m: float = 8000.0, patch_m: float = 
     from rasterio.warp import transform as reproject_coords
     from rasterio.windows import from_bounds
 
-    with rasterio.Env(**COG_ENV), rasterio.open(item.assets["nir"].href) as src:
-        x, y = reproject_coords("EPSG:4326", src.crs, [site["lon"]], [site["lat"]])
-        x, y = float(x[0]), float(y[0])
-        n = int(round(2 * search_m / coarse))
-        win = from_bounds(x - search_m, y - search_m, x + search_m, y + search_m, src.transform)
-        nir = src.read(1, window=win, out_shape=(n, n), boundless=True, fill_value=0)
-        # Water reflects < 0.03 in NIR; add the L2A offset only if the data has it.
-        water_dn = 300 + (1000 if data_has_offset([nir]) else 0)
-        pick = pick_coastal_window(nir, int(round(patch_m / coarse)), water_dn)
+    def overview(key, crs=None):
+        with rasterio.open(item.assets[key].href) as src:
+            x, y = reproject_coords("EPSG:4326", src.crs, [site["lon"]], [site["lat"]])
+            x, y = float(x[0]), float(y[0])
+            n = int(round(2 * search_m / coarse))
+            win = from_bounds(x - search_m, y - search_m, x + search_m, y + search_m, src.transform)
+            arr = src.read(1, window=win, out_shape=(n, n), boundless=True, fill_value=0)
+            return arr.astype(np.float32), src.crs, x, y
+
+    with rasterio.Env(**COG_ENV):
+        nir, crs, x, y = overview("nir")
+        green, _, _, _ = overview("green")
+        # NDWI = (green - NIR) / (green + NIR) > 0 marks water. Unlike a fixed
+        # NIR threshold it survives Harmattan dust haze, which lifts water's
+        # NIR above 0.03 over the Gulf of Guinea in December-January.
+        # (A common +1000 DN offset would bias it, so remove it if present.)
+        off = 1000.0 if data_has_offset([nir, green]) else 0.0
+        valid = (nir > 0) & (green > 0)
+        g, r = green - off, nir - off
+        ndwi = np.divide(g - r, g + r, out=np.full_like(g, -1.0), where=np.abs(g + r) > 1e-6)
+        pick = pick_coastal_window(ndwi > 0.0, valid, int(round(patch_m / coarse)))
         if pick is None:
             return dict(site, water_fraction=None)
         r, c, wfrac = pick
         cx, cy = x - search_m + c * coarse, y + search_m - r * coarse
-        lon, lat = reproject_coords(src.crs, "EPSG:4326", [cx], [cy])
+        lon, lat = reproject_coords(crs, "EPSG:4326", [cx], [cy])
     return dict(site, lon=float(lon[0]), lat=float(lat[0]), water_fraction=round(wfrac, 3),
                 anchor_lon=site["lon"], anchor_lat=site["lat"])
 
@@ -264,6 +277,7 @@ def build(config: Dict, workdir: str | Path) -> Dict:
     sites = config["west_africa"].get("sites", WEST_AFRICA_SITES)
     per_site = config["west_africa"].get("scenes_per_site", 2)
     size = config["west_africa"].get("patch_size", 256)
+    min_water = config["west_africa"].get("min_water_fraction", 0.3)
     records: List[Dict] = []
     stems: List[str] = []
 
@@ -280,6 +294,9 @@ def build(config: Dict, workdir: str | Path) -> Dict:
                 break
             try:
                 centre = coastal_centre(item, site)
+                wf = centre.get("water_fraction")
+                if wf is None or wf < min_water:
+                    raise RuntimeError(f"best window is {wf} water (< {min_water})")
                 path = download_patch(item, centre, patch_dir, size=size, prefix=f"{i:02d}")
             except Exception as exc:  # keep going: one bad scene should not kill the build
                 log.warning("Skipping %s: %s", item.id, exc)
