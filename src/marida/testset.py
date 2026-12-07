@@ -1,0 +1,253 @@
+"""Build a geographically independent test set on the West African coast.
+
+MARIDA's patches cover other regions, so this module creates new Sentinel-2
+patches from a STAC catalogue, writes them in MARIDA's 11-band GeoTIFF format
+with empty annotation masks, and provides a GeoJSON rasterisation helper for
+the manual labelling step. The resulting ``splits/test_wafrica.txt`` keeps
+these scenes out of training and gives an honest domain-shift evaluation.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime
+from pathlib import Path
+from typing import Dict, Iterable, List, Optional, Sequence
+
+import numpy as np
+
+from . import assets, io
+from .utils import get_logger, load_config, write_json
+
+log = get_logger("marida.testset")
+
+# Coastal sites chosen to cover different water types and debris sources.
+WEST_AFRICA_SITES: List[Dict] = [
+    {"name": "Dakar, Senegal", "lon": -17.45, "lat": 14.72},
+    {"name": "Saloum Delta, Senegal", "lon": -16.75, "lat": 13.68},
+    {"name": "Gambia estuary", "lon": -16.58, "lat": 13.42},
+    {"name": "Abidjan, Cote d'Ivoire", "lon": -4.02, "lat": 5.26},
+    {"name": "Accra, Ghana", "lon": -0.12, "lat": 5.54},
+    {"name": "Lagos, Nigeria", "lon": 3.36, "lat": 6.40},
+]
+
+# MARIDA band order -> asset key in the STAC sentinel-2-l2a collection.
+STAC_ASSETS: Dict[str, str] = {
+    "nm440": "coastal", "nm490": "blue", "nm560": "green", "nm665": "red",
+    "nm705": "rededge1", "nm740": "rededge2", "nm783": "rededge3",
+    "nm842": "nir", "nm865": "nir08", "nm1600": "swir16", "nm2200": "swir22",
+}
+
+
+def query_scenes(site: Dict, stac_config: Dict, start: str, end: str,
+                 max_cloud: float, limit: int) -> List:
+    """Query the STAC API for low-cloud scenes covering one coastal site."""
+    try:
+        from pystac_client import Client
+    except ImportError as exc:  # pragma: no cover - optional dependency
+        raise ImportError("pip install pystac-client to download new test scenes") from exc
+
+    client = Client.open(stac_config["url"])
+    eps = stac_config.get("bbox_buffer_deg", 0.02)
+    bbox = [site["lon"] - eps, site["lat"] - eps,
+            site["lon"] + eps, site["lat"] + eps]
+    search = client.search(
+        collections=[stac_config.get("collection", "sentinel-2-l2a")],
+        bbox=bbox, datetime=f"{start}/{end}",
+        query={"eo:cloud_cover": {"lt": max_cloud}},
+        max_items=limit * 3,
+    )
+    items = list(search.items())
+    items = sorted(items, key=lambda it: it.properties.get("eo:cloud_cover", 100))[:limit]
+    return items
+
+
+def _to_reflectance(array: np.ndarray) -> np.ndarray:
+    """Convert Sentinel-2 digital numbers (0-10000) to [0, 1] reflectance."""
+    arr = array.astype(np.float32)
+    finite = arr[np.isfinite(arr)]
+    if finite.size and np.nanmax(finite) > 1.5:
+        arr = arr / 10000.0
+    return np.clip(arr, 0.0, 1.0)
+
+
+def download_patch(item, site: Dict, out_dir: Path, size: int = 256,
+                   resolution: float = 10.0, prefix: str = "") -> Path:
+    """Clip one STAC scene to a 256x256 patch centred on the site coordinate.
+
+    All 11 MARIDA-equivalent bands are resampled to ``resolution`` metres
+    and written with the same band order as the original archive.
+    """
+    import rasterio
+    from rasterio.transform import from_origin
+    from rasterio.vrt import WarpedVRT
+    from rasterio.warp import Resampling, transform as reproject_coords
+
+    missing = [b for b, key in STAC_ASSETS.items() if key not in item.assets]
+    if missing:
+        raise RuntimeError(f"Scene {item.id} is missing assets: {missing}")
+
+    bands: List[np.ndarray] = []
+    profile = None
+    for band_name in assets.BANDS:
+        key = STAC_ASSETS[band_name]
+        href = item.assets[key].href
+        with rasterio.open(href) as src:
+            x, y = reproject_coords("EPSG:4326", src.crs, [site["lon"]], [site["lat"]])
+            cx, cy = float(x[0]), float(y[0])
+            dst_transform = from_origin(cx - size * resolution / 2,
+                                        cy + size * resolution / 2,
+                                        resolution, resolution)
+            with WarpedVRT(
+                src, crs=src.crs, transform=dst_transform,
+                width=size, height=size, resampling=Resampling.bilinear,
+                nodata=0,
+            ) as vrt:
+                bands.append(_to_reflectance(vrt.read(1)))
+                if profile is None:
+                    profile = {
+                        "driver": "GTiff", "height": size, "width": size,
+                        "count": 11, "dtype": "float32", "crs": src.crs,
+                        "transform": dst_transform, "nodata": 0.0,
+                        "compress": "deflate",
+                    }
+    assert profile is not None
+    out_dir.mkdir(parents=True, exist_ok=True)
+    date = item.datetime or datetime.now()
+    tile = item.id.split("_")[1] if "_" in item.id else "WA000"
+    tile = tile.lstrip("T")[:5]
+    suffix = f"_{prefix}" if prefix else ""
+    stem = f"S2_{date:%d-%m-%y}_{tile}{suffix}"
+    image_path = out_dir / f"{stem}.tif"
+    with rasterio.open(image_path, "w", **profile) as dst:
+        for i, band in enumerate(bands, start=1):
+            dst.write(band.astype(np.float32), i)
+
+    zeros = np.zeros((size, size), dtype=np.uint8)
+    mask_profile = profile.copy()
+    mask_profile.update(dtype="uint8", count=1, nodata=0)
+    for tag in ("_cl", "_conf"):
+        with rasterio.open(out_dir / f"{stem}{tag}.tif", "w", **mask_profile) as dst:
+            dst.write(zeros, 1)
+    return image_path
+
+
+def build(config: Dict, workdir: str | Path) -> Dict:
+    """Download the West African patches and register them as a test split."""
+    workdir = Path(workdir)
+    data_dir = Path(config["data"]["root"])
+    patch_dir = data_dir / "patches" / "west_africa"
+    split_dir = data_dir / "splits"
+    split_dir.mkdir(parents=True, exist_ok=True)
+
+    stac = config.get("west_africa", {}).get("stac", {})
+    tc = config["west_africa"]["time_range"]
+    sites = config["west_africa"].get("sites", WEST_AFRICA_SITES)
+    per_site = config["west_africa"].get("scenes_per_site", 2)
+    size = config["west_africa"].get("patch_size", 256)
+    records: List[Dict] = []
+    stems: List[str] = []
+
+    for site in sites:
+        log.info("Querying %s for %s", site["name"], site["lon"], site["lat"])
+        items = query_scenes(site, stac, tc["start"], tc["end"],
+                             stac.get("max_cloud_cover", 10), per_site)
+        if not items:
+            log.warning("No scenes found for %s", site["name"])
+        for i, item in enumerate(items):
+            try:
+                path = download_patch(item, site, patch_dir, size=size, prefix=f"{i:02d}")
+            except Exception as exc:  # keep going: one bad scene should not kill the build
+                log.warning("Skipping %s: %s", item.id, exc)
+                continue
+            stem = path.stem
+            stems.append(stem)
+            records.append({
+                "stem": stem, "site": site["name"], "lon": site["lon"], "lat": site["lat"],
+                "scene": item.id, "datetime": str(item.datetime),
+                "cloud_cover": item.properties.get("eo:cloud_cover"),
+                "image": str(path), "labelled": False,
+            })
+            log.info("Downloaded %s", stem)
+
+    existing = split_dir / "test_wafrica.txt"
+    previous = existing.read_text().splitlines() if existing.exists() else []
+    io.write_split_file(existing, list(dict.fromkeys(previous + stems)))
+    manifest = workdir / "west_africa_manifest.json"
+    write_json({"sites": sites, "patches": records}, manifest)
+    log.info("Wrote %d patches to %s and %s", len(stems), existing, manifest)
+    return {"patches": stems, "manifest": str(manifest)}
+
+
+def label_from_geojson(geojson_path: str | Path, data_dir: str | Path,
+                       output_dir: str | Path | None = None) -> Dict:
+    """Rasterise polygon annotations into MARIDA ``_cl`` / ``_conf`` masks.
+
+    Each GeoJSON feature needs ``properties.class`` (name or id 1-15) and
+    optionally ``properties.confidence`` (1/2/3 or High/Moderate/Low).
+    If a feature has ``properties.patch`` its target is explicit; otherwise
+    the first patch whose footprint contains the polygon centroid is used.
+    """
+    import rasterio
+    from rasterio.features import rasterize
+
+    geojson_path = Path(geojson_path)
+    data_dir = Path(data_dir)
+    patches = io.discover_patches(data_dir)
+    by_stem = io.patch_by_stem(patches)
+    geo = json.loads(geojson_path.read_text(encoding="utf-8"))
+    features = geo.get("features", [])
+    grouped: Dict[str, List[tuple]] = {}
+    for feature in features:
+        props = feature.get("properties", {}) or {}
+        raw = props.get("class", props.get("class_id"))
+        if isinstance(raw, str) and raw not in assets.CLASS_TO_ID:
+            raise ValueError(f"Unknown class name: {raw}")
+        cid = assets.CLASS_TO_ID[raw] if isinstance(raw, str) else int(raw)
+        conf = props.get("confidence", 1)
+        if isinstance(conf, str):
+            conf = {v: k for k, v in assets.CONFIDENCE_NAMES.items()}[conf]
+        geom = feature["geometry"]
+        stem = props.get("patch")
+        if stem is None:
+            coords = np.asarray(geom["coordinates"][0], dtype=float)
+            centroid = coords.mean(axis=0)
+            stem = next((p.stem for p in patches
+                         if _contains(p, centroid[0], centroid[1])), None)
+        if stem is None or stem not in by_stem:
+            log.warning("Could not match annotation to a patch; skipping")
+            continue
+        grouped.setdefault(stem, []).append((geom, cid, int(conf)))
+
+    written = []
+    for stem, shapes in grouped.items():
+        patch = by_stem[stem]
+        with rasterio.open(patch.image) as src:
+            meta = src.profile.copy()
+            transform, crs = src.transform, src.crs
+        meta.update(dtype="uint8", count=1, nodata=0)
+        out_dir = Path(output_dir) if output_dir else patch.image.parent
+        out_dir.mkdir(parents=True, exist_ok=True)
+        label = rasterize([(g, c) for g, c, _ in shapes], out_shape=(meta["height"], meta["width"]),
+                          transform=transform, fill=0, dtype="uint8")
+        conf_map = rasterize([(g, cf) for g, _, cf in shapes], out_shape=(meta["height"], meta["width"]),
+                             transform=transform, fill=0, dtype="uint8")
+        for name, arr in (("_cl", label), ("_conf", conf_map)):
+            dest = out_dir / f"{stem}{name}.tif"
+            with rasterio.open(dest, "w", **meta) as dst:
+                dst.write(arr, 1)
+        written.append(stem)
+    log.info("Rasterised annotations for %d patches", len(written))
+    return {"labelled_patches": written}
+
+
+def _contains(patch: io.Patch, lon: float, lat: float) -> bool:
+    import rasterio
+
+    with rasterio.open(patch.image) as src:
+        left, bottom, right, top = src.bounds
+    return left <= lon <= right and bottom <= lat <= top
+
+
+def run_from_config(config_path: str | Path, workdir: str | Path) -> Dict:
+    return build(load_config(config_path), workdir)
