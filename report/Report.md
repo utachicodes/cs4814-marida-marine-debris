@@ -60,7 +60,7 @@ hold up on a new coastal region absent from the benchmark.
 ### 5. Experiments
 
 All models use the official train/val/test split. Every U-Net uses the same
-settings (30 epochs, batch 4, 128×128 crops, Adam lr 1e-3, inverse-sqrt class
+settings (30 epochs, batch 4, 128×128 crops, AdamW lr 1e-3 with a cosine schedule, inverse-sqrt class
 weights, seed 42, best epoch chosen by validation mIoU); the Random Forest has
 150 trees on up to 200,000 sampled training pixels. Metrics use labelled
 pixels with confidence ≤ 2 only; the test split has 288 debris pixels.
