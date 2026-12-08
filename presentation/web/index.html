@@ -1,0 +1,130 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Spectral-index-guided segmentation of floating marine debris</title><meta name=description content="CS 4814 final project: do spectral indices improve floating marine debris segmentation on MARIDA, and do they transfer to the West African coast?"><style>
+
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;color:#111d2c}
+.s{width:1440px;height:810px;padding:84px 96px;position:relative;overflow:hidden;page-break-after:always}
+.light{background:#f6f4ef}.dark{background:#0f1d2d;color:#fff}.blue{background:#e9eef4}
+.dark.bar::before{content:"";position:absolute;left:0;top:0;bottom:0;width:10px;background:#f47a4d}
+.k{font-size:15px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:#c4421a;margin-bottom:18px}
+.dark .k{color:#f47a4d}
+h1{font-size:60px;line-height:1.08;font-weight:600;margin:14px 0 24px}
+h2{font-size:38px;line-height:1.15;font-weight:600;margin-bottom:30px;max-width:1200px}
+p{font-size:21px;line-height:1.45;color:#3a4756}.dark p{color:#c8d1db}
+.card{background:#fcfbf8;border-top:3px solid #c4421a;padding:26px 28px;box-shadow:0 1px 3px #0001}
+.card.b{border-top-color:#1f5fa8}
+.card h3{font-size:25px;margin-bottom:10px;font-weight:600}.card p{font-size:18px;margin-bottom:8px}
+.grid{display:grid;gap:22px}.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:1fr 1fr 1fr}.g4{grid-template-columns:repeat(4,1fr)}
+table{border-collapse:collapse;width:100%;font-size:20px}
+th{text-align:left;font-size:15px;font-weight:500;color:#5a6676;padding:8px 10px;border-bottom:2px solid #111d2c}
+th.n,td.n{text-align:right}
+td{padding:9px 10px;border-bottom:1px solid #d6d9dd;font-variant-numeric:tabular-nums}
+td.m{font-weight:700}.best{color:#c4421a;font-weight:700}
+.note{font-size:16px;color:#5a6676;margin-top:16px;line-height:1.4}
+.big{font-size:64px;font-weight:600}.stat{border-left:3px solid #c4421a;padding-left:18px}
+.stat span{display:block;font-size:16px;color:#5a6676;margin-top:4px}
+.tile{background:#1a2c42;padding:16px 20px;font-size:24px;font-weight:600;color:#fff}
+.tile span{display:block;font-size:14px;color:#9fb0c3;font-weight:400}
+ul{list-style:none}li{font-size:20px;line-height:1.4;margin-bottom:16px;color:#3a4756;padding-left:30px;position:relative}
+li::before{content:"\2713";position:absolute;left:0;color:#1f5fa8;font-weight:700}
+.no li::before{content:"\2013";color:#c4421a}
+
+html,body{height:100%;background:#050b13;overflow:hidden}
+#stage{position:absolute;left:50%;top:50%;width:1440px;height:810px;transform-origin:0 0}
+.s{position:absolute;inset:0;page-break-after:auto;opacity:0;visibility:hidden;transition:opacity .55s ease,transform .55s ease;transform:translateX(60px)}
+.s.on{opacity:1;visibility:visible;transform:none}
+.s.past{transform:translateX(-60px)}
+.rv{opacity:0;transform:translateY(22px);transition:opacity .6s ease,transform .6s ease}
+.on .rv{opacity:1;transform:none}
+#prog{position:fixed;left:0;top:0;height:4px;background:#f47a4d;width:0;transition:width .4s;z-index:9}
+#nav{position:fixed;right:18px;bottom:14px;color:#fff;background:#0f1d2dcc;padding:5px 8px 5px 14px;border-radius:22px;font:13px "Helvetica Neue",Arial,sans-serif;z-index:9;user-select:none}
+#nav button{background:#ffffff22;border:0;color:#cfd8e3;width:34px;height:34px;border-radius:50%;font-size:16px;cursor:pointer;margin-left:6px}
+#nav button:hover{background:#ffffff30}
+.chart{display:grid;gap:11px;margin-top:6px}
+.brow{display:grid;grid-template-columns:330px 1fr 80px;align-items:center;gap:16px;font-size:20px}
+.bt{background:#e3e1da;height:26px;border-radius:3px;overflow:hidden}
+.bar{height:100%;width:0;transition:width 1.3s cubic-bezier(.2,.8,.2,1)}
+.bar.rf{background:#1f5fa8}.bar.un{background:#c4421a}
+.bv{font-variant-numeric:tabular-nums;font-weight:700;text-align:right}
+@media (prefers-reduced-motion:reduce){.s,.rv,.bar{transition:none!important}}
+</style><div id=prog></div><div id=stage><section class="s dark bar"><div class="k" style="margin-top:110px">CS 4814 · Final project</div>
+<h1 style="max-width:1000px">Spectral-index-guided segmentation of floating marine debris</h1>
+<p style="max-width:900px">Do engineered spectral features help a model find debris in Sentinel-2 imagery, and do they still help on a coast it has never seen?</p>
+<p style="margin-top:30px;font-size:18px"><b style="color:#fff">Abdoulah Ndao</b> &nbsp; MARIDA benchmark · West African coast test set</p></section><section class="s light"><div class="k">The problem</div><h2>Floating debris is small, sparse and easy to confuse</h2>
+<div class="grid g3"><div class="card"><h3>Smaller than a pixel</h3><p>Sentinel-2's sharpest bands are 10 m. A debris patch often fills only part of a pixel, so its signal is mixed with the water around it.</p></div>
+<div class="card"><h3>Rarely labelled</h3><p>Labels are sparse and dominated by water classes, so a model is pulled towards predicting "water" everywhere.</p></div>
+<div class="card"><h3>Spectral look-alikes</h3><p>Foam, sargassum, ships and wakes are also bright in the red-edge and near-infrared, so raw reflectance alone is ambiguous.</p></div></div>
+<p style="margin-top:36px">Indices such as FDI and FAI were designed to pull these apart. <b>Do they still add anything once a model can learn from all 11 bands?</b></p></section><section class="s dark"><div class="k">Research question</div><h2 style="font-size:46px;max-width:1100px">Do hand-engineered spectral features improve debris segmentation, and do the gains survive a shift to the West African coast?</h2>
+<div class="grid g2" style="position:absolute;left:96px;right:96px;bottom:84px"><div style="border-top:1px solid #34475c;padding-top:16px"><div class="k" style="font-size:13px">Hypothesis 1</div><p style="font-size:18px">Adding band indices, PCA and spectral angles raises debris F1 over raw bands alone, for both models.</p></div>
+<div style="border-top:1px solid #34475c;padding-top:16px"><div class="k" style="font-size:13px">Hypothesis 2</div><p style="font-size:18px">The gain shrinks on a coast the models never saw, but physically grounded indices transfer better than raw bands.</p></div></div></section><section class="s light"><div class="k">Data</div><h2>MARIDA: a benchmark of labelled Sentinel-2 patches</h2>
+<div class="grid g4"><div class="stat"><div class="big">1,381</div><span>image patches</span></div><div class="stat"><div class="big">256²</div><span>pixels per patch, at 10 m</span></div><div class="stat"><div class="big">15</div><span>classes, from Marine Debris to Waves</span></div><div class="stat"><div class="big">11</div><span>spectral bands, 440–2200 nm</span></div></div>
+<p style="margin-top:36px;max-width:1100px;font-size:20px">Only annotated pixels count. We keep High and Moderate confidence labels and fold Mixed Water, Wakes, Cloud Shadows and Waves into Marine Water, leaving 11 classes. Official train, validation and test splits are used as published. The test split holds 288 labelled debris pixels.</p>
+<p class="note">Kikaki et al. (2022), MARIDA, PLoS ONE 17(1): e0262247 · dataset CC BY 4.0</p></section><section class="s light"><div class="k">Method · Input features</div><h2>Four feature families, added one at a time</h2>
+<table><tr><th>Family</th><th>Channels</th><th>What it captures</th></tr>
+<tr><td class="m">Bands</td><td>11</td><td>Raw surface reflectance from 440 to 2200 nm</td></tr>
+<tr><td class="m">Indices</td><td>8</td><td>NDVI, FAI, FDI, SI, NDWI, NRD, NDMI, BSI: floating-matter and water contrasts</td></tr>
+<tr><td class="m">PCA</td><td>3</td><td>Main directions of spectral variation across training pixels</td></tr>
+<tr><td class="m">SAM</td><td>11, one per class</td><td>Spectral angle between each pixel and every class's mean spectrum</td></tr></table>
+<p class="note">Normalisation, the PCA basis and the SAM reference spectra are all fitted on the training split only.</p></section><section class="s blue"><div class="k">Method · Models</div><h2>A transparent baseline and a deep segmenter</h2>
+<div class="grid g2"><div class="card b"><h3>Random Forest</h3><p>Classifies each pixel on its own, from its feature vector alone.</p><p>150 trees · balanced class weights · up to 200,000 sampled training pixels.</p></div>
+<div class="card"><h3>U-Net</h3><p>A four-level encoder–decoder that also sees the spatial context around each pixel.</p><p>Class-weighted cross-entropy that ignores unlabelled pixels · AdamW with cosine schedule · 30 epochs on 128 px crops. Both models get exactly the same input channels.</p></div></div></section><section class="s light"><div class="k">Pipeline</div><h2>One reproducible pipeline, from download to report</h2><div class="grid" style="grid-template-columns:repeat(5,1fr)"><div class="card b"><div style="font-size:15px;color:#1f5fa8;font-weight:700">01</div><h3>Download</h3><p style="font-size:16px">MARIDA archive from Zenodo, checksum-verified and resumable</p></div><div class="card b"><div style="font-size:15px;color:#1f5fa8;font-weight:700">02</div><h3>Prepare</h3><p style="font-size:16px">Training-only statistics, PCA basis and SAM reference spectra</p></div><div class="card b"><div style="font-size:15px;color:#1f5fa8;font-weight:700">03</div><h3>Train</h3><p style="font-size:16px">Random Forest and U-Net, for each of four feature sets</p></div><div class="card b"><div style="font-size:15px;color:#1f5fa8;font-weight:700">04</div><h3>Evaluate</h3><p style="font-size:16px">MARIDA test split and the West African coast</p></div><div class="card b"><div style="font-size:15px;color:#1f5fa8;font-weight:700">05</div><h3>Report</h3><p style="font-size:16px">Tables, generalisation gap and figures</p></div></div>
+<p style="margin-top:34px;max-width:1100px;font-size:20px">Each stage is a script. An interrupted ablation resumes where it stopped, and 31 unit and end-to-end tests run the whole chain on synthetic data in seconds.</p></section><section class="s dark"><div class="k">Evaluation · Held-out coast</div><h2>A new test set on the West African coast</h2>
+<div style="display:grid;grid-template-columns:560px 1fr;gap:40px"><div class="grid g2" style="gap:12px;align-content:start"><div class="tile">Dakar<span>Senegal</span></div><div class="tile">Saloum Delta<span>Senegal</span></div><div class="tile">Gambia coast<span>The Gambia</span></div><div class="tile">Abidjan<span>Côte d'Ivoire</span></div><div class="tile">Accra<span>Ghana</span></div><div class="tile">Lagos<span>Nigeria</span></div></div>
+<div><p style="font-size:19px;margin-bottom:16px"><b style="color:#f47a4d">WHY</b><br>MARIDA has no West African patches, so this is a true geographic hold-out.</p>
+<p style="font-size:19px;margin-bottom:16px"><b style="color:#f47a4d">IMAGERY</b><br>12 Sentinel-2 L2A patches, 2023–2025, under 10% cloud, 256×256 at 10 m.</p>
+<p style="font-size:19px"><b style="color:#f47a4d">LABELS</b><br>Drawn by one annotator as polygons on RGB and FDI quick-looks, without looking at model output. <b style="color:#fff">No floating debris was convincingly visible, so none is labelled:</b> 158,468 labelled pixels of water and ships.</p></div></div></section><section class="s light"><div class="k">Rigour</div><h2>Keeping the held-out coast truly held out</h2>
+<table><tr><td class="m" style="width:330px">Training-only statistics</td><td>Normalisation, the PCA basis and SAM reference spectra never see validation, test or West African pixels.</td></tr>
+<tr><td class="m">Exact split membership</td><td>A patch is used only by a split that lists it by name. An early version could slip West African patches into training and the official test split; both paths are now closed.</td></tr>
+<tr><td class="m">Guarded by tests</td><td>A regression test fails if a held-out patch reaches any other split, so the leak cannot quietly return.</td></tr></table></section><section class="s blue"><div class="k">Evaluation · Metrics</div><h2>What we measure</h2>
+<div class="grid g2"><div class="card"><h3>Debris F1</h3><p>The headline number: F1 for the Marine Debris class, over labelled pixels only.</p></div>
+<div class="card b"><h3>Mean IoU</h3><p>Average intersection-over-union across the classes present in each test split.</p></div>
+<div class="card"><h3>Debris false alarms</h3><p>Share of labelled non-debris pixels predicted as Marine Debris. The only debris measure the West African set supports.</p></div>
+<div class="card b"><h3>Gain over bands</h3><p>Change in debris F1 from adding engineered features, compared with raw bands alone.</p></div></div></section><section class="s light"><div class="k">Results · Debris F1 on the MARIDA test split</div>
+<h2>Indices lift debris F1 for both models; the Random Forest leads</h2>
+<div class="chart"><div class="brow rv"><div class="bl"><b>Random Forest</b> Bands</div><div class="bt"><div class="bar rf" data-w="0.7009"></div></div><div class="bv" data-count="0.701">0.000</div></div><div class="brow rv"><div class="bl"><b>Random Forest</b> + Indices</div><div class="bt"><div class="bar rf" data-w="0.7911"></div></div><div class="bv" data-count="0.791">0.000</div></div><div class="brow rv"><div class="bl"><b>Random Forest</b> + PCA</div><div class="bt"><div class="bar rf" data-w="0.7840"></div></div><div class="bv" data-count="0.784">0.000</div></div><div class="brow rv"><div class="bl"><b>Random Forest</b> + SAM</div><div class="bt"><div class="bar rf" data-w="0.8025"></div></div><div class="bv" data-count="0.803">0.000</div></div><div class="brow rv"><div class="bl"><b>U-Net</b> Bands</div><div class="bt"><div class="bar un" data-w="0.3532"></div></div><div class="bv" data-count="0.353">0.000</div></div><div class="brow rv"><div class="bl"><b>U-Net</b> + Indices</div><div class="bt"><div class="bar un" data-w="0.6146"></div></div><div class="bv" data-count="0.615">0.000</div></div><div class="brow rv"><div class="bl"><b>U-Net</b> + PCA</div><div class="bt"><div class="bar un" data-w="0.5835"></div></div><div class="bv" data-count="0.584">0.000</div></div><div class="brow rv"><div class="bl"><b>U-Net</b> + SAM</div><div class="bt"><div class="bar un" data-w="0.7353"></div></div><div class="bv" data-count="0.735">0.000</div></div></div>
+<p class="note">288 labelled debris pixels. Random Forest over four seeds: bands 0.703 ± 0.004, all features 0.810 ± 0.016. U-Net: one run per feature set.</p></section><section class="s light"><div class="k">Results · Feature ablation (MARIDA test)</div><h2>Engineered features raise debris F1 for both models; the Random Forest leads</h2>
+<table><tr><th>Model</th><th>Features</th><th class="n">Debris F1 (seed 42)</th><th class="n">Mean ± sd, 4 seeds</th><th class="n">Debris IoU</th><th class="n">mIoU</th></tr><tr><td class="m">Random Forest</td><td>Bands</td><td class="n">0.701</td><td class="n">0.703 ± 0.004</td><td class="n">0.540</td><td class="n">0.581</td></tr><tr><td class="m">Random Forest</td><td>+ Indices</td><td class="n">0.791</td><td class="n">0.782 ± 0.021</td><td class="n">0.654</td><td class="n">0.604</td></tr><tr><td class="m">Random Forest</td><td>+ PCA</td><td class="n">0.784</td><td class="n">0.786 ± 0.003</td><td class="n">0.645</td><td class="n">0.596</td></tr><tr><td class="m">Random Forest</td><td>+ SAM</td><td class="n"><span class="best">0.803 best</span></td><td class="n">0.810 ± 0.016</td><td class="n">0.670</td><td class="n">0.592</td></tr><tr><td class="m">U-Net</td><td>Bands</td><td class="n">0.353</td><td class="n">single run</td><td class="n">0.214</td><td class="n">0.446</td></tr><tr><td class="m">U-Net</td><td>+ Indices</td><td class="n">0.615</td><td class="n">single run</td><td class="n">0.444</td><td class="n">0.512</td></tr><tr><td class="m">U-Net</td><td>+ PCA</td><td class="n">0.584</td><td class="n">single run</td><td class="n">0.412</td><td class="n">0.457</td></tr><tr><td class="m">U-Net</td><td>+ SAM</td><td class="n">0.735</td><td class="n">single run</td><td class="n">0.581</td><td class="n">0.539</td></tr></table>
+<p class="note">288 labelled debris pixels. Random Forest: four seeds. U-Net: one run per feature set, so its ordering (PCA below indices) is not a reliable finding. Indices give the clear gain; PCA adds nothing measurable; SAM adds about 1.5 seed standard deviations.</p></section><section class="s light"><div class="k">Results · West African coast</div><h2>Almost no false debris alarms, but accuracy on regional water classes drops sharply</h2>
+<table><tr><th>Model</th><th>Features</th><th class="n">MARIDA mIoU</th><th class="n">W. Africa mIoU</th><th class="n">Gap</th><th class="n">W. Africa pixel acc.</th><th class="n">Debris false alarms</th></tr><tr><td class="m">Random Forest</td><td>Bands</td><td class="n">0.581</td><td class="n">0.234</td><td class="n">-0.347</td><td class="n">0.449</td><td class="n">0 / 158,468</td></tr><tr><td class="m">Random Forest</td><td>+ Indices</td><td class="n">0.604</td><td class="n">0.223</td><td class="n">-0.382</td><td class="n">0.420</td><td class="n">4 / 158,468</td></tr><tr><td class="m">Random Forest</td><td>+ PCA</td><td class="n">0.596</td><td class="n">0.238</td><td class="n">-0.357</td><td class="n">0.462</td><td class="n">4 / 158,468</td></tr><tr><td class="m">Random Forest</td><td>+ SAM</td><td class="n">0.592</td><td class="n">0.247</td><td class="n">-0.346</td><td class="n">0.485</td><td class="n">4 / 158,468</td></tr><tr><td class="m">U-Net</td><td>Bands</td><td class="n">0.446</td><td class="n">0.237</td><td class="n">-0.209</td><td class="n">0.179</td><td class="n">14 / 158,468</td></tr><tr><td class="m">U-Net</td><td>+ Indices</td><td class="n">0.512</td><td class="n">0.280</td><td class="n">-0.232</td><td class="n">0.340</td><td class="n">1 / 158,468</td></tr><tr><td class="m">U-Net</td><td>+ PCA</td><td class="n">0.457</td><td class="n">0.271</td><td class="n">-0.187</td><td class="n">0.411</td><td class="n">3 / 158,468</td></tr><tr><td class="m">U-Net</td><td>+ SAM</td><td class="n">0.539</td><td class="n">0.296</td><td class="n">-0.242</td><td class="n">0.418</td><td class="n">0 / 158,468</td></tr></table>
+<p class="note">The West African set has no labelled debris, so debris F1 and the debris gap cannot be computed. The mIoU drop is driven by confusion between Marine, Turbid and Sediment-Laden Water. Differences between feature sets here are within what 12 patches and one annotator can resolve.</p></section><section class="s blue"><div class="k">Conclusions</div><h2>What we can and cannot claim</h2>
+<div class="grid g2"><div><div class="k" style="color:#1f5fa8">Supported</div><ul>
+<li>Hypothesis 1 holds on MARIDA: indices lift debris F1 from 0.70 to 0.78–0.81 (Random Forest) and 0.35 to 0.58–0.74 (U-Net).</li>
+<li>The simpler Random Forest beat every U-Net.</li>
+<li>No model invents debris on clean West African water: 0–14 of 158,468 pixels.</li></ul></div>
+<div><div class="k">Not shown</div><ul class="no">
+<li>Hypothesis 2 is untested: the coastal set has no labelled debris, so recall transfer cannot be measured.</li>
+<li>U-Net feature ordering: one seed per set, 288 test debris pixels.</li>
+<li>Causes of the regional drop (cloud, sunglint, water type) were not isolated.</li>
+<li>Next step: label real debris events in new regions.</li></ul></div></div></section><section class="s dark bar"><div class="k" style="margin-top:150px">Thank you</div><h1>Questions?</h1>
+<p>Code: github.com/utachicodes/cs4814-marida-marine-debris</p>
+<p class="note" style="color:#9fb0c3;max-width:1000px;margin-top:20px">Data: Kikaki K, Kakogeorgiou I, Mikeli P, Raitsos DE, Karantzalos K (2022). MARIDA: A benchmark for Marine Debris detection from Sentinel-2 remote sensing data. PLoS ONE 17(1): e0262247.</p></section></div><div id=nav><span id=pos></span><button id=prev aria-label=Previous>‹</button><button id=next aria-label=Next>›</button></div><script>
+const slides=[...document.querySelectorAll('.s')],stage=document.getElementById('stage');
+const REVEAL='.k,h1,h2,p,.card,.stat,.tile,li,tr,.brow,.big';
+let cur=-1;
+slides.forEach(s=>{s.querySelectorAll(REVEAL).forEach((e,i)=>{if(!e.closest('.brow')||e.classList.contains('brow')){e.classList.add('rv');e.style.transitionDelay=(0.12+i*0.07)+'s'}})});
+function fit(){const k=Math.min(innerWidth/1440,innerHeight/810);stage.style.transform=`scale(${k}) translate(-50%,-50%)`;stage.style.left='50%';stage.style.top='50%';
+ stage.style.transformOrigin='0 0';stage.style.marginLeft=0;
+ stage.style.transform=`translate(${(innerWidth-1440*k)/2}px,${(innerHeight-810*k)/2}px) scale(${k})`;stage.style.left=0;stage.style.top=0}
+function count(el){const to=parseFloat(el.dataset.count),t0=performance.now();
+ (function f(t){const p=Math.min(1,(t-t0)/1300),e=1-Math.pow(1-p,3);el.textContent=(to*e).toFixed(3);if(p<1)requestAnimationFrame(f)})(t0)}
+function countBig(el){const raw=el.textContent;const m=raw.replace(/,/g,'').match(/^\d+$/);if(!m)return;
+ const to=+m[0],t0=performance.now();(function f(t){const p=Math.min(1,(t-t0)/1100),e=1-Math.pow(1-p,3);
+ el.textContent=Math.round(to*e).toLocaleString('en-US');if(p<1)requestAnimationFrame(f)})(t0)}
+function go(n){n=Math.max(0,Math.min(slides.length-1,n));if(n===cur)return;
+ slides.forEach((s,i)=>{s.classList.toggle('on',i===n);s.classList.toggle('past',i<n)});
+ cur=n;history.replaceState(null,'','#'+(n+1));
+ document.getElementById('prog').style.width=((n+1)/slides.length*100)+'%';
+ document.getElementById('pos').textContent=(n+1)+' / '+slides.length;
+ const s=slides[n];
+ s.querySelectorAll('.bar').forEach(b=>{b.style.width='0';setTimeout(()=>b.style.width=(b.dataset.w*100)+'%',350)});
+ s.querySelectorAll('[data-count]').forEach(el=>{el.textContent='0.000';setTimeout(()=>count(el),350)});
+ s.querySelectorAll('.big').forEach(el=>{if(!el.dataset.v)el.dataset.v=el.textContent;el.textContent=el.dataset.v;setTimeout(()=>countBig(el),350)})}
+addEventListener('keydown',e=>{if(['ArrowRight','PageDown',' ','Enter'].includes(e.key)){e.preventDefault();go(cur+1)}
+ else if(['ArrowLeft','PageUp','Backspace'].includes(e.key)){e.preventDefault();go(cur-1)}
+ else if(e.key==='Home')go(0);else if(e.key==='End')go(slides.length-1);
+ else if(e.key==='f'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}});
+addEventListener('click',e=>{if(e.target.closest('#nav'))return;go(e.clientX>innerWidth/3?cur+1:cur-1)});
+let x0=null;addEventListener('touchstart',e=>x0=e.touches[0].clientX,{passive:true});
+addEventListener('touchend',e=>{if(x0===null)return;const d=e.changedTouches[0].clientX-x0;if(Math.abs(d)>50)go(cur+(d<0?1:-1));x0=null});
+document.getElementById('prev').onclick=()=>go(cur-1);document.getElementById('next').onclick=()=>go(cur+1);
+addEventListener('resize',fit);fit();go((parseInt(location.hash.slice(1))||1)-1);
+</script></html>
