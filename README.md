@@ -111,13 +111,14 @@ python scripts/run_ablation.py --set device=mps
 This trains the RF and U-Net on each feature set in `ablation.feature_sets`
 (`bands` → `+indices` → `+pca` → `+sam`) and evaluates each on the MARIDA test
 split and `test_wafrica`. Each cell writes `outputs/ablation/<model>__<features>/results.json`;
-re-running skips finished cells, so an interrupted run resumes (`--force` redoes them).
+re-running skips finished cells, so an interrupted run resumes. `--force` re-evaluates finished cells (refitting the RF, reusing trained U-Net checkpoints; add `--retrain` to retrain them).
 Use `--models rf` for a fast first pass.
 
 `outputs/ablation/report/` then holds:
 
 - `results.md`: debris F1 / mIoU per split, the **generalisation gap**
   (West Africa − MARIDA test), and the debris-F1 gain over bands-only;
+- false-alarm rates: the share of labelled non-debris pixels predicted as Marine Debris;
 - `results.csv`: every metric, for plotting or further analysis;
 - `debris_f1.png`: grouped bars, MARIDA test vs West Africa, one panel per model.
 

@@ -18,13 +18,15 @@ def main() -> None:
     parser.add_argument("--workdir", default="outputs/ablation")
     parser.add_argument("--models", nargs="+", default=list(MODELS), choices=MODELS)
     parser.add_argument("--splits", nargs="+", default=["test", "test_wafrica"])
-    parser.add_argument("--force", action="store_true", help="Re-run finished cells")
+    parser.add_argument("--force", action="store_true", help="Re-evaluate finished cells (RF is refit; trained U-Nets are reused)")
+    parser.add_argument("--retrain", action="store_true", help="With --force, also retrain finished U-Nets")
     parser.add_argument("--set", dest="overrides", action="append", default=[],
                         metavar="KEY=VALUE", help="Override a config value, e.g. train.epochs=5")
     args = parser.parse_args()
 
     config = apply_overrides(load_config(args.config), args.overrides)
-    run_ablation(config, args.workdir, models=args.models, splits=args.splits, force=args.force)
+    run_ablation(config, args.workdir, models=args.models, splits=args.splits,
+                 force=args.force, retrain=args.retrain)
     report = build_report(args.workdir)
     print(report["markdown"])
 

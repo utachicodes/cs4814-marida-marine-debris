@@ -22,6 +22,7 @@ METRICS = [
     ("miou", "mean_iou_present", "mIoU"),
     ("mf1", "mean_f1_present", "mF1"),
     ("pa", "overall_accuracy", "PA"),
+    ("far", "debris_false_alarm_rate", "Debris false-alarm rate"),
 ]
 SPLIT_LABELS = {"test": "MARIDA test", "test_wafrica": "West Africa"}
 
@@ -93,11 +94,17 @@ def _fmt(v: Optional[float], signed: bool = False) -> str:
     return f"{v:+.3f}" if signed else f"{v:.3f}"
 
 
+def _fmt_rate(v: Optional[float]) -> str:
+    """Rates are tiny (debris is rare), so show them as percentages."""
+    return "–" if v is None else f"{100 * v:.2f}%"
+
+
 def markdown_table(rows: Sequence[Dict]) -> str:
     """Compact report table focused on debris and the generalisation gap."""
     header = ["Model", "Features",
               "Debris F1 (test)", "Debris F1 (W. Africa)", "Gap",
-              "Δ vs bands (test)", "mIoU (test)", "mIoU (W. Africa)", "Gap"]
+              "Δ vs bands (test)", "mIoU (test)", "mIoU (W. Africa)", "Gap",
+              "False alarms (test)", "False alarms (W. Africa)"]
     lines = ["| " + " | ".join(header) + " |",
              "|" + "|".join([":--", ":--"] + ["--:"] * (len(header) - 2)) + "|"]
     for r in rows:
@@ -106,7 +113,8 @@ def markdown_table(rows: Sequence[Dict]) -> str:
                  _fmt(r["gap/debris_f1"], True),
                  _fmt(r["delta_vs_bands/test"], True),
                  _fmt(r["test/miou"]), _fmt(r["test_wafrica/miou"]),
-                 _fmt(r["gap/miou"], True)]
+                 _fmt(r["gap/miou"], True),
+                 _fmt_rate(r["test/far"]), _fmt_rate(r["test_wafrica/far"])]
         lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines)
 
@@ -261,7 +269,8 @@ def build_report(workdir: str | Path, out_dir: str | Path | None = None) -> Dict
         "# Feature ablation results\n\n"
         "Gap = West Africa − MARIDA test (negative = lost under domain shift). "
         "Δ vs bands = debris F1 change from adding engineered features. "
-        "– = split not evaluated or no debris pixels labelled.\n\n" + md + "\n")
+        "– = split not evaluated or no debris pixels labelled. "
+        "False alarms = share of labelled non-debris pixels predicted as Marine Debris.\n\n" + md + "\n")
     fig = plot_debris_f1(rows, out_dir / "debris_f1.png")
     log.info("Wrote report for %d runs to %s", len(rows), out_dir)
     return {"rows": rows, "markdown": md, "figure": fig}

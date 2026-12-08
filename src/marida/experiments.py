@@ -8,6 +8,7 @@ skipped, so an interrupted ablation resumes where it stopped.
 from __future__ import annotations
 
 import time
+import json
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence
 
@@ -40,8 +41,13 @@ def run_dir(workdir: str | Path, model: str, features: Sequence[str]) -> Path:
 
 
 def run_one(config: Dict, model: str, features: Sequence[str], workdir: str | Path,
-            splits: Iterable[str] = DEFAULT_SPLITS, force: bool = False) -> Optional[Dict]:
-    """Train + evaluate one (model, feature set) cell of the ablation grid."""
+            splits: Iterable[str] = DEFAULT_SPLITS, force: bool = False,
+            retrain: bool = False) -> Optional[Dict]:
+    """Train + evaluate one (model, feature set) cell of the ablation grid.
+
+    ``force`` re-evaluates a finished cell; a finished U-Net keeps its trained
+    checkpoint unless ``retrain`` is also set.
+    """
     if model not in MODELS:
         raise ValueError(f"Unknown model {model!r}; expected one of {MODELS}")
     out = run_dir(workdir, model, features)
@@ -60,8 +66,14 @@ def run_one(config: Dict, model: str, features: Sequence[str], workdir: str | Pa
         if "val" in metrics:
             results["val"] = compact(metrics["val"])
     else:
-        history = training.train(cfg, out)
         ckpt = out / "best.pt"
+        hist_file = out / "history.json"
+        if ckpt.exists() and hist_file.exists() and not retrain:
+            # Finished training: only re-evaluate (e.g. on a new split or metric).
+            log.info("Reusing trained checkpoint in %s", out.name)
+            history = json.loads(hist_file.read_text())
+        else:
+            history = training.train(cfg, out)
         if not ckpt.exists():
             raise RuntimeError(f"Training produced no checkpoint in {out}")
         for split in splits:
@@ -87,7 +99,7 @@ def run_ablation(config: Dict, workdir: str | Path,
                  models: Sequence[str] = MODELS,
                  feature_sets: Optional[Sequence[Sequence[str]]] = None,
                  splits: Iterable[str] = DEFAULT_SPLITS,
-                 force: bool = False) -> List[Dict]:
+                 force: bool = False, retrain: bool = False) -> List[Dict]:
     """Run the full grid. Feature sets default to ``config['ablation']``."""
     feature_sets = feature_sets or config.get("ablation", {}).get("feature_sets") \
         or DEFAULT_FEATURE_SETS
@@ -95,7 +107,7 @@ def run_ablation(config: Dict, workdir: str | Path,
     records = []
     for model in models:
         for features in feature_sets:
-            rec = run_one(config, model, features, workdir, splits, force)
+            rec = run_one(config, model, features, workdir, splits, force, retrain)
             if rec is not None:
                 records.append(rec)
     return records
