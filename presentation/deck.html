@@ -78,7 +78,7 @@ li::before{content:"\2713";position:absolute;left:0;color:#1f5fa8;font-weight:70
 <p class="cap">Share of each labelled class assigned to each predicted class. Every Turbid Water pixel (n=36,000) goes to Ship in the Random Forest, 87% in the U-Net. No row sends pixels to Marine Debris. Caveat: 12 patches, one annotator, and the Turbid Water label comes from a single scene.</p></section><section class="s blue"><div class="k">Conclusions</div><h2>What we can and cannot claim</h2>
 <div class="grid g2"><div><div class="k" style="color:#1f5fa8">Supported</div><ul>
 <li>Hypothesis 1 holds on MARIDA: indices lift debris F1 from 0.70 to 0.78–0.81 (Random Forest) and 0.35 to 0.58–0.74 (U-Net).</li>
-<li>The simpler Random Forest beat every U-Net.</li>
+<li>With the same features, the simpler Random Forest beat the U-Net at every feature set.</li>
 <li>No model invents debris on clean West African water: 0–14 of 158,468 pixels.</li></ul></div>
 <div><div class="k">Not shown</div><ul class="no">
 <li>Hypothesis 2 is untested: the coastal set has no labelled debris, so recall transfer cannot be measured.</li>

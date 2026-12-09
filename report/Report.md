@@ -144,9 +144,13 @@ single seed and 288 test debris pixels we do not claim that ordering is real.
 Validation mIoU for the U-Net also fluctuated strongly between epochs, so
 checkpoint selection adds noise.
 
-**The simpler model won.** The Random Forest matched or beat every U-Net on
-debris F1 and mIoU. With sparse point-like labels, 30 epochs and 128-px crops
-the U-Net does not exploit its spatial context; we did not tune it further.
+**The simpler model won, like for like.** With the same input features, the
+Random Forest beat the U-Net on both debris F1 and mIoU at every feature set
+(for example 0.803 vs 0.735 debris F1 with all features). Across feature sets
+the picture is less clean: the all-features U-Net (0.735) is better than the
+bands-only Random Forest (0.701). A plausible reason for the U-Net's deficit is
+that sparse point-like labels, 30 epochs and 128-px crops give it little to
+learn from; we did not tune it or test this.
 
 **False alarms are low.** On the MARIDA test split, debris false alarms are
 0.05–0.14% of labelled non-debris pixels for every model except the bands-only

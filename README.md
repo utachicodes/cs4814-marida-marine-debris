@@ -28,6 +28,7 @@ scripts/
   build_wafrica.py            Sentinel-2 STAC download over West African coastal sites
   quicklook.py                RGB + FDI quick-looks of patches to guide labelling
   label_patches.py            Rasterise GeoJSON polygons into MARIDA masks
+  annotations_from_pixels.py  Convert hand-drawn pixel polygons (annotations/) to GeoJSON
 src/marida/
   assets.py                   15 MARIDA classes, 11 bands, colours, split parsing
   io.py                       Patch discovery and GeoTIFF reading
@@ -43,6 +44,11 @@ src/marida/
   testset.py                  West Africa test-set construction + labelling helper
   utils.py                    Config, seeds, safe division, logging
 tests/                        Synthetic-data unit tests (no download required)
+presentation/
+  src/make_figures.py         Figures from real data (spectra, predictions, confusion matrices)
+  src/build_deck.py           Slide content -> PDF (reads outputs/ablation*/results.json)
+  src/build_web.py            Animated web deck in presentation/web/ (static, deployable)
+report/Report.md              Final write-up, with figures/ and ablation_results.md
 ```
 
 ## Setup
