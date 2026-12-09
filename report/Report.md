@@ -22,7 +22,7 @@ found no convincingly visible floating debris in the 12 West African patches
 we built, so that set measures false alarms and water/ship classification
 rather than debris recall. Debris false alarms there are near zero (0–14 of
 158,468 labelled pixels), but overall mIoU drops by 0.19–0.38 relative to the
-MARIDA test split, mostly because models confuse the water classes. The debris
+MARIDA test split, mostly because labelled water is classified as Ship or Clouds. The debris
 gain from spectral features is therefore confirmed in-domain and untested out
 of domain.
 
@@ -57,6 +57,12 @@ hold up on a new coastal region absent from the benchmark.
 6. **Evaluation:** per-class F1 and IoU, `mean_iou_present`, frequency-weighted
    IoU; debris-only precision/recall/F1/IoU.
 
+Figure 1 shows the mean training spectra of debris and its look-alikes: debris is
+dim (below 0.065 reflectance in the visible) while foam and ships are 2–4×
+brighter and sargassum rises sharply across the red edge.
+
+![Mean class spectra](figures/spectra.png)
+
 ### 5. Experiments
 
 All models use the official train/val/test split. Every U-Net uses the same
@@ -84,6 +90,12 @@ per feature set, so its differences carry no variance estimate.
 ![Debris F1 by input features](figures/debris_f1.png)
 
 The full table, including false-alarm rates, is in `ablation_results.md`.
+Predictions on the two test patches with the most labelled debris pixels
+(selected by debris count, not by model success) are below. "All features" is
+bands + indices + PCA + SAM; the bands-only U-Net recovers only fragments of
+the filament in the second patch.
+
+![MARIDA test predictions](figures/test_examples.png)
 
 ### 6. West African coast test set
 
@@ -111,6 +123,13 @@ alarms (labelled non-debris pixels predicted as Marine Debris).
 | U-Net | bands + indices + PCA | 0.457 | 0.271 | -0.187 | 0.411 | 3 / 158,468 |
 | U-Net | bands + indices + PCA + SAM | 0.539 | 0.296 | -0.242 | 0.418 | 0 / 158,468 |
 
+The two Accra patches with the most labelled pixels, below, show the typical
+failure: on clean water the models are mostly right, while on brown turbid water
+the Random Forest predicts Ship throughout. Predictions are shown on labelled
+pixels only; land and the surf zone are not scored.
+
+![West African patches: labels and predictions](figures/wafrica_examples.png)
+
 ### 7. Results and discussion
 
 **Spectral features help debris detection in-domain.** Every feature set beat
@@ -137,14 +156,24 @@ clean coastal water and ships.
 
 **The geographic gap is real but is not a debris result.** mIoU falls by
 0.19–0.38 from the MARIDA test split to West Africa, and pixel accuracy is only
-0.18–0.49. The WA set has four labelled classes, and per-class IoU on so few
-classes is dominated by confusion between Marine, Turbid and Sediment-Laden
-Water, whose appearance depends on region and season. The U-Net's gap is
-smaller than the Random Forest's, but that is because its absolute WA mIoU is
-similar while its in-domain mIoU is lower; it is not better out of domain.
-Feature sets do not separate on this set: differences of 0.01–0.07 mIoU are
-smaller than what we can resolve with 12 patches and one annotator. We did not
-test whether cloud or sunglint explain the gap.
+0.18–0.49. The confusion matrices (figure below) show where it goes: labelled
+water is mostly read as **Ship or Clouds**, not as another water type. With all
+features, the Random Forest assigns 100% of the Turbid Water pixels
+(n = 36,000) and 18% of the Marine Water pixels to Ship; the U-Net assigns 87%
+of Turbid Water to Ship and 13% to Clouds, and 18% of Marine Water to Clouds.
+The one water-to-water confusion of note is the Random Forest reading 69% of
+Sediment-Laden Water as Turbid Water. No labelled class is sent to Marine
+Debris in any appreciable amount. A caveat limits how far this generalises: all
+36,000 Turbid Water pixels come from one polygon in one Accra scene, so that
+row reflects a single scene. The U-Net's gap is smaller than the Random
+Forest's, but that is because its absolute WA mIoU is similar while its
+in-domain mIoU is lower; it is not better out of domain. Feature sets do not
+separate on this set: differences of 0.01–0.07 mIoU are smaller than what we
+can resolve with 12 patches and one annotator. We did not test why the models
+misread this water (brown, turbid, sun-lit harbour water is rare in MARIDA's
+training patches), so that explanation is a hypothesis.
+
+![West African confusion matrices](figures/wafrica_confusion.png)
 
 **What the research question gets.** Do spectral features improve debris
 segmentation? Yes on the MARIDA test split, mainly through the band indices.

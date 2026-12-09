@@ -56,7 +56,7 @@ html,body{height:100%;background:#0f1d2d;overflow:hidden;transition:background .
 
 JS = """
 const slides=[...document.querySelectorAll('.s')],stage=document.getElementById('stage');
-const REVEAL='.k,h1,h2,p,.card,.stat,.tile,li,tr,.brow,.big';
+const REVEAL='.k,h1,h2,p,.card,.stat,.tile,li,tr,.brow,.big,img.fig';
 let cur=-1;
 slides.forEach(s=>{s.querySelectorAll(REVEAL).forEach((e,i)=>{if(!e.closest('.brow')||e.classList.contains('brow')){e.classList.add('rv');e.style.transitionDelay=(0.12+i*0.07)+'s'}})});
 function fit(){const k=Math.min(innerWidth/1440,innerHeight/810);stage.style.transform=`scale(${k}) translate(-50%,-50%)`;stage.style.left='50%';stage.style.top='50%';
@@ -91,7 +91,7 @@ addEventListener('resize',fit);fit();go((parseInt(location.hash.slice(1))||1)-1)
 def build():
     r = bd.load()
     seeds = bd.rf_seed_stats()
-    html = bd.build()
+    html = bd.build(img="img/")
     sections = re.findall(r'<section class="s .*?</section>', html, flags=re.S)
     # Insert the animated chart before the ablation table slide.
     idx = next(i for i, s in enumerate(sections) if "Results · Feature ablation" in s)

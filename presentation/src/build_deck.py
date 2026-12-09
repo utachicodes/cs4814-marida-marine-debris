@@ -63,6 +63,8 @@ th.n,td.n{text-align:right}
 td{padding:10px 12px;border-bottom:1px solid #d6d9dd;font-variant-numeric:tabular-nums}
 td.m{font-weight:700}.best{color:#c4421a;font-weight:700}
 table.tight td{padding:7px 12px}table.roomy td{padding:20px 14px;font-size:27px}table.roomy th{font-size:19px}
+img.fig{display:block;max-width:100%;max-height:500px;margin:0 auto;border-radius:3px}
+.cap{font-size:19px;color:#5a6676;line-height:1.4;margin-top:16px}
 .note{font-size:19px;color:#5a6676;margin-top:20px;line-height:1.4}
 .big{font-size:84px;line-height:1.05;font-weight:600}.stat{border-left:4px solid #c4421a;padding-left:20px}
 .stat span{display:block;font-size:20px;color:#5a6676;margin-top:6px}
@@ -82,7 +84,7 @@ def slide(cls, body):
     return f'<section class="s {cls}">{body}</section>'
 
 
-def build():
+def build(img="web/img/"):
     r = load()
     seeds = rf_seed_stats()
     best = max(r[("rf", t)]["test"]["f1/Marine Debris"] for t in ORDER)
@@ -96,6 +98,10 @@ def build():
 <div class="card"><h3>Rarely labelled</h3><p>Labels are sparse and dominated by water classes, so a model is pulled towards predicting "water" everywhere.</p></div>
 <div class="card"><h3>Spectral look-alikes</h3><p>Foam, sargassum, ships and wakes are also bright in the red-edge and near-infrared, so raw reflectance alone is ambiguous.</p></div></div>
 <p style="margin-top:36px">Indices such as FDI and FAI were designed to pull these apart. <b>Do they still add anything once a model can learn from all 11 bands?</b></p>"""))
+    S.append(slide("light", f"""<div class="k">The problem · Spectra</div><h2>Debris is dim; look-alikes differ at the red edge</h2>
+<div style="display:grid;grid-template-columns:760px 1fr;gap:44px;align-items:center"><img class="fig" style="max-height:420px" src="{img}spectra.png" alt="Mean spectra of debris and look-alike classes">
+<ul><li>Debris stays below 0.065 reflectance in the visible, with a small bump near 842 nm.</li><li>Foam and ships are 2–4× brighter across the visible bands.</li><li>Sargassum jumps at the red edge (705–842 nm), which water never does.</li><li>Debris and water overlap in the shortwave infrared, so ratios help.</li></ul></div>
+<p class="note">Mean reflectance of training-split pixels per class, from <code>stats.json</code>.</p>"""))
     S.append(slide("dark", """<div class="k">Research question</div><h2 style="font-size:56px;max-width:1200px">Do hand-engineered spectral features improve debris segmentation, and do the gains survive a shift to the West African coast?</h2>
 <div class="grid g2" style="position:absolute;left:96px;right:96px;bottom:84px"><div style="border-top:1px solid #34475c;padding-top:16px"><div class="k" style="font-size:15px">Hypothesis 1</div><p style="font-size:22px">Adding band indices, PCA and spectral angles raises debris F1 over raw bands alone, for both models.</p></div>
 <div style="border-top:1px solid #34475c;padding-top:16px"><div class="k" style="font-size:15px">Hypothesis 2</div><p style="font-size:22px">The gain shrinks on a coast the models never saw, but physically grounded indices transfer better than raw bands.</p></div></div>"""))
@@ -146,6 +152,9 @@ def build():
     S.append(slide("light", f"""<div class="k">Results · Feature ablation (MARIDA test)</div><h2>Features raise debris F1 for both models</h2>
 <table class="tight"><tr><th>Model</th><th>Features</th><th class="n">Debris F1 (seed 42)</th><th class="n">Mean ± sd, 4 seeds</th><th class="n">Debris IoU</th><th class="n">mIoU</th></tr>{rows}</table>
 <p class="note">288 labelled debris pixels. Random Forest: four seeds. U-Net: one run per feature set, so its ordering (PCA below indices) is not a reliable finding. Indices give the clear gain; PCA adds nothing measurable; SAM adds about 1.5 seed standard deviations.</p>"""))
+    S.append(slide("light", f"""<div class="k">Results · MARIDA test patches</div><h2>Predictions on MARIDA test patches</h2>
+<img class="fig" style="max-height:445px" src="{img}test_examples.png" alt="MARIDA test patches with ground truth and predictions">
+<p class="cap">The two test patches with the most labelled debris pixels (chosen by debris count, not by how well the models did), cropped to 72×72 px around the debris. “All features” = bands + indices + PCA + SAM. Models predict every pixel; scores use labelled pixels only. The gain from features is clearest in the second patch, where the bands-only U-Net finds only fragments of the filament.</p>"""))
     rows = ""
     for m, name in MODELS:
         for t in ORDER:
@@ -153,9 +162,15 @@ def build():
             rows += (f'<tr><td class="m">{name}</td><td>{LABEL[t]}</td><td class="n">{f3(a["mean_iou_present"])}</td><td class="n">{f3(w["mean_iou_present"])}</td>'
                      f'<td class="n">{w["mean_iou_present"] - a["mean_iou_present"]:+.3f}</td><td class="n">{f3(w["overall_accuracy"])}</td>'
                      f'<td class="n">{w["debris_false_alarm_pixels"]} / {w["non_debris_pixels"]:,}</td></tr>')
-    S.append(slide("light", f"""<div class="k">Results · West African coast</div><h2>Almost no false alarms, but water-class accuracy drops</h2>
+    S.append(slide("light", f"""<div class="k">Results · West African coast</div><h2>Almost no false alarms, but water pixels are misclassified</h2>
 <table class="tight"><tr><th>Model</th><th>Features</th><th class="n">MARIDA mIoU</th><th class="n">W. Africa mIoU</th><th class="n">Gap</th><th class="n">W. Africa pixel acc.</th><th class="n">Debris false alarms</th></tr>{rows}</table>
-<p class="note">The West African set has no labelled debris, so debris F1 and the debris gap cannot be computed. The mIoU drop is driven by confusion between Marine, Turbid and Sediment-Laden Water. Differences between feature sets here are within what 12 patches and one annotator can resolve.</p>"""))
+<p class="note">The West African set has no labelled debris, so debris F1 and the debris gap cannot be computed. The mIoU drop comes from labelled water being read as Ship or Clouds (next slides), not from false debris. Differences between feature sets here are within what 12 patches and one annotator can resolve.</p>"""))
+    S.append(slide("light", f"""<div class="k">Results · West African coast</div><h2>On plain water the models see ships and clouds</h2>
+<img class="fig" style="max-height:435px" src="{img}wafrica_examples.png" alt="West African patches with hand labels and predictions">
+<p class="cap">The two Accra patches with the most labelled pixels. Top: clean water, mostly right (the U-Net paints part of it turbid). Bottom: brown turbid water, labelled Turbid Water, read as Ship by the Random Forest and mostly Ship by the U-Net. Predictions are shown on labelled pixels only; land is not scored.</p>"""))
+    S.append(slide("light", f"""<div class="k">Results · West African coast</div><h2>Most errors are water read as Ship or Clouds</h2>
+<img class="fig" style="max-height:420px" src="{img}wafrica_confusion.png" alt="West African confusion matrices">
+<p class="cap">Share of each labelled class assigned to each predicted class. Every Turbid Water pixel (n=36,000) goes to Ship in the Random Forest, 87% in the U-Net. No row sends pixels to Marine Debris. Caveat: 12 patches, one annotator, and the Turbid Water label comes from a single scene.</p>"""))
     S.append(slide("blue", """<div class="k">Conclusions</div><h2>What we can and cannot claim</h2>
 <div class="grid g2"><div><div class="k" style="color:#1f5fa8">Supported</div><ul>
 <li>Hypothesis 1 holds on MARIDA: indices lift debris F1 from 0.70 to 0.78–0.81 (Random Forest) and 0.35 to 0.58–0.74 (U-Net).</li>
@@ -164,7 +179,7 @@ def build():
 <div><div class="k">Not shown</div><ul class="no">
 <li>Hypothesis 2 is untested: the coastal set has no labelled debris, so recall transfer cannot be measured.</li>
 <li>U-Net feature ordering: one seed per set, 288 test debris pixels.</li>
-<li>Causes of the regional drop (cloud, sunglint, water type) were not isolated.</li>
+<li>Why the models misread West African water (turbid water as Ship) was not isolated; the set is small and single-annotator.</li>
 <li>Next step: label real debris events in new regions.</li></ul></div></div>"""))
     S.append(slide("dark accent", """<div class="k">Thank you</div><h1>Questions?</h1>
 <p>Code: github.com/utachicodes/cs4814-marida-marine-debris</p>
