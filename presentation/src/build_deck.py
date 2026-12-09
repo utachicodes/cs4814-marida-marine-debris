@@ -108,7 +108,7 @@ def build():
 <tr><td class="m">Bands</td><td>11</td><td>Raw surface reflectance from 440 to 2200 nm</td></tr>
 <tr><td class="m">Indices</td><td>8</td><td>NDVI, FAI, FDI, SI, NDWI, NRD, NDMI, BSI: floating-matter and water contrasts</td></tr>
 <tr><td class="m">PCA</td><td>3</td><td>Main directions of spectral variation across training pixels</td></tr>
-<tr><td class="m">SAM</td><td>11, one per class</td><td>Spectral angle between each pixel and every class's mean spectrum</td></tr></table>
+<tr><td class="m">SAM</td><td style="white-space:nowrap">11, one per class</td><td>Spectral angle between each pixel and every class's mean spectrum</td></tr></table>
 <p class="note">Normalisation, the PCA basis and the SAM reference spectra are all fitted on the training split only.</p>"""))
     S.append(slide("blue", """<div class="k">Method · Models</div><h2>A transparent baseline and a deep segmenter</h2>
 <div class="grid g2"><div class="card b"><h3>Random Forest</h3><p>Classifies each pixel on its own, from its feature vector alone.</p><p>150 trees · balanced class weights · up to 200,000 sampled training pixels.</p></div>

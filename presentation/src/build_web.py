@@ -98,6 +98,7 @@ def build():
     sections.insert(idx, chart_slide(r, seeds))
     css = bd.CSS.replace("@page{size:1440px 810px;margin:0}", "") + EXTRA_CSS
     return ("<!doctype html><html lang=en><meta charset=utf-8>"
+            '<link rel=icon href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%230f1d2d%27/%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%276%27 fill=%27%23f47a4d%27/%3E%3C/svg%3E">'
             '<meta name=viewport content="width=device-width,initial-scale=1">'
             "<title>Spectral-index-guided segmentation of floating marine debris</title>"
             '<meta name=description content="CS 4814 final project: do spectral indices improve floating marine debris segmentation on MARIDA, and do they transfer to the West African coast?">'
