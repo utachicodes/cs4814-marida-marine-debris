@@ -99,7 +99,7 @@ def build(img="web/img/"):
 <div class="card"><h3>Spectral look-alikes</h3><p>Foam, sargassum, ships and wakes are also bright in the red-edge and near-infrared, so raw reflectance alone is ambiguous.</p></div></div>
 <p style="margin-top:36px">Indices such as FDI and FAI were designed to pull these apart. <b>Do they still add anything once a model can learn from all 11 bands?</b></p>"""))
     S.append(slide("light", f"""<div class="k">The problem · Spectra</div><h2>Debris is dim; look-alikes differ at the red edge</h2>
-<div style="display:grid;grid-template-columns:760px 1fr;gap:44px;align-items:center"><img class="fig" style="max-height:420px" src="{img}spectra.png" alt="Mean spectra of debris and look-alike classes">
+<div style="display:grid;grid-template-columns:760px 1fr;gap:44px;align-items:center"><img class="fig" style="max-height:420px" src="{img}spectra.webp" alt="Mean spectra of debris and look-alike classes">
 <ul><li>Debris stays below 0.065 reflectance in the visible, with a small bump near 842 nm.</li><li>Foam and ships are 2–4× brighter across the visible bands.</li><li>Sargassum jumps at the red edge (705–842 nm), which water never does.</li><li>Debris and water overlap in the shortwave infrared, so ratios help.</li></ul></div>
 <p class="note">Mean reflectance of training-split pixels per class, from <code>stats.json</code>.</p>"""))
     S.append(slide("dark", """<div class="k">Research question</div><h2 style="font-size:56px;max-width:1200px">Do hand-engineered spectral features improve debris segmentation, and do the gains survive a shift to the West African coast?</h2>
@@ -153,7 +153,7 @@ def build(img="web/img/"):
 <table class="tight"><tr><th>Model</th><th>Features</th><th class="n">Debris F1 (seed 42)</th><th class="n">Mean ± sd, 4 seeds</th><th class="n">Debris IoU</th><th class="n">mIoU</th></tr>{rows}</table>
 <p class="note">288 labelled debris pixels. Random Forest: four seeds. U-Net: one run per feature set, so its ordering (PCA below indices) is not a reliable finding. Indices give the clear gain; PCA adds nothing measurable; SAM adds about 1.5 seed standard deviations.</p>"""))
     S.append(slide("light", f"""<div class="k">Results · MARIDA test patches</div><h2>Predictions on MARIDA test patches</h2>
-<img class="fig" style="max-height:445px" src="{img}test_examples.png" alt="MARIDA test patches with ground truth and predictions">
+<img class="fig" style="max-height:445px" src="{img}test_examples.webp" alt="MARIDA test patches with ground truth and predictions">
 <p class="cap">The two test patches with the most labelled debris pixels (chosen by debris count, not by how well the models did), cropped to 72×72 px around the debris. “All features” = bands + indices + PCA + SAM. Models predict every pixel; scores use labelled pixels only. The gain from features is clearest in the second patch, where the bands-only U-Net finds only fragments of the filament.</p>"""))
     rows = ""
     for m, name in MODELS:
@@ -166,10 +166,10 @@ def build(img="web/img/"):
 <table class="tight"><tr><th>Model</th><th>Features</th><th class="n">MARIDA mIoU</th><th class="n">W. Africa mIoU</th><th class="n">Gap</th><th class="n">W. Africa pixel acc.</th><th class="n">Debris false alarms</th></tr>{rows}</table>
 <p class="note">The West African set has no labelled debris, so debris F1 and the debris gap cannot be computed. The mIoU drop comes from labelled water being read as Ship or Clouds (next slides), not from false debris. Differences between feature sets here are within what 12 patches and one annotator can resolve.</p>"""))
     S.append(slide("light", f"""<div class="k">Results · West African coast</div><h2>On plain water the models see ships and clouds</h2>
-<img class="fig" style="max-height:435px" src="{img}wafrica_examples.png" alt="West African patches with hand labels and predictions">
+<img class="fig" style="max-height:435px" src="{img}wafrica_examples.webp" alt="West African patches with hand labels and predictions">
 <p class="cap">The two Accra patches with the most labelled pixels. Top: clean water, mostly right (the U-Net paints part of it turbid). Bottom: brown turbid water, labelled Turbid Water, read as Ship by the Random Forest and mostly Ship by the U-Net. Predictions are shown on labelled pixels only; land is not scored.</p>"""))
     S.append(slide("light", f"""<div class="k">Results · West African coast</div><h2>Most errors are water read as Ship or Clouds</h2>
-<img class="fig" style="max-height:420px" src="{img}wafrica_confusion.png" alt="West African confusion matrices">
+<img class="fig" style="max-height:420px" src="{img}wafrica_confusion.webp" alt="West African confusion matrices">
 <p class="cap">Share of each labelled class assigned to each predicted class. Every Turbid Water pixel (n=36,000) goes to Ship in the Random Forest, 87% in the U-Net. No row sends pixels to Marine Debris. Caveat: 12 patches, one annotator, and the Turbid Water label comes from a single scene.</p>"""))
     S.append(slide("blue", """<div class="k">Conclusions</div><h2>What we can and cannot claim</h2>
 <div class="grid g2"><div><div class="k" style="color:#1f5fa8">Supported</div><ul>

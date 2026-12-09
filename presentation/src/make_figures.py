@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Render the deck's figures from real data (no mock-ups).
 
-Writes PNGs to presentation/web/img/:
+Writes WebP to presentation/web/img/ (PNG copies go to report/figures/):
   spectra.png          mean training spectra of debris and its look-alikes
   test_examples.png    MARIDA test patches: RGB, labels, RF and U-Net predictions
   wafrica_examples.png West African patches: RGB, hand labels, predictions
@@ -274,12 +274,24 @@ def fig_confusion():
     print(json.dumps(summary, indent=1))
 
 
+def publish():
+    """Deck gets small WebP files; the report keeps the lossless PNGs."""
+    from PIL import Image
+
+    png_dir = ROOT / "report" / "figures"
+    png_dir.mkdir(parents=True, exist_ok=True)
+    for png in sorted(OUT.glob("*.png")):
+        Image.open(png).convert("RGB").save(png.with_suffix(".webp"), "WEBP", quality=82, method=6)
+        png.replace(png_dir / png.name)
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     fig_spectra()
     print("test examples:", fig_test_examples())
     print("west africa examples:", fig_wafrica())
     fig_confusion()
+    publish()
 
 
 if __name__ == "__main__":
