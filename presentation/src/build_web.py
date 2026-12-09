@@ -23,18 +23,18 @@ def chart_slide(r, seeds):
     for m, name in bd.MODELS:
         for t in bd.ORDER:
             v = r[(m, t)]["test"]["f1/Marine Debris"]
-            cls = "bar rf" if m == "rf" else "bar un"
+            cls = "fill rf" if m == "rf" else "fill un"
             rows += (f'<div class="brow rv"><div class="bl"><b>{name}</b> {bd.LABEL[t]}</div>'
                      f'<div class="bt"><div class="{cls}" data-w="{v:.4f}"></div></div>'
                      f'<div class="bv" data-count="{v:.3f}">0.000</div></div>')
     return bd.slide("light", f"""<div class="k">Results · Debris F1 on the MARIDA test split</div>
-<h2>Indices lift debris F1 for both models; the Random Forest leads</h2>
+<h2>Indices lift debris F1; the Random Forest leads</h2>
 <div class="chart">{rows}</div>
 <p class="note">288 labelled debris pixels. Random Forest over four seeds: bands {seeds['bands'][0]:.3f} ± {seeds['bands'][1]:.3f}, all features {seeds['bands+indices+pca+sam'][0]:.3f} ± {seeds['bands+indices+pca+sam'][1]:.3f}. U-Net: one run per feature set.</p>""")
 
 
 EXTRA_CSS = """
-html,body{height:100%;background:#050b13;overflow:hidden}
+html,body{height:100%;background:#0f1d2d;overflow:hidden;transition:background .5s}
 #stage{position:absolute;left:50%;top:50%;width:1440px;height:810px;transform-origin:0 0}
 .s{position:absolute;inset:0;page-break-after:auto;opacity:0;visibility:hidden;transition:opacity .55s ease,transform .55s ease;transform:translateX(60px)}
 .s.on{opacity:1;visibility:visible;transform:none}
@@ -45,13 +45,13 @@ html,body{height:100%;background:#050b13;overflow:hidden}
 #nav{position:fixed;right:18px;bottom:14px;color:#fff;background:#0f1d2dcc;padding:5px 8px 5px 14px;border-radius:22px;font:13px "Helvetica Neue",Arial,sans-serif;z-index:9;user-select:none}
 #nav button{background:#ffffff22;border:0;color:#cfd8e3;width:34px;height:34px;border-radius:50%;font-size:16px;cursor:pointer;margin-left:6px}
 #nav button:hover{background:#ffffff30}
-.chart{display:grid;gap:11px;margin-top:6px}
-.brow{display:grid;grid-template-columns:330px 1fr 80px;align-items:center;gap:16px;font-size:20px}
-.bt{background:#e3e1da;height:26px;border-radius:3px;overflow:hidden}
-.bar{height:100%;width:0;transition:width 1.3s cubic-bezier(.2,.8,.2,1)}
-.bar.rf{background:#1f5fa8}.bar.un{background:#c4421a}
+.chart{display:grid;gap:13px}
+.brow{display:grid;grid-template-columns:400px 1fr 90px;align-items:center;gap:18px;font-size:25px}
+.bt{background:#e3e1da;height:34px;border-radius:3px;overflow:hidden}
+.fill{height:100%;width:0;transition:width 1.3s cubic-bezier(.2,.8,.2,1)}
+.fill.rf{background:#1f5fa8}.fill.un{background:#c4421a}
 .bv{font-variant-numeric:tabular-nums;font-weight:700;text-align:right}
-@media (prefers-reduced-motion:reduce){.s,.rv,.bar{transition:none!important}}
+@media (prefers-reduced-motion:reduce){.s,.rv,.fill{transition:none!important}}
 """
 
 JS = """
@@ -69,11 +69,11 @@ function countBig(el){const raw=el.textContent;const m=raw.replace(/,/g,'').matc
  el.textContent=Math.round(to*e).toLocaleString('en-US');if(p<1)requestAnimationFrame(f)})(t0)}
 function go(n){n=Math.max(0,Math.min(slides.length-1,n));if(n===cur)return;
  slides.forEach((s,i)=>{s.classList.toggle('on',i===n);s.classList.toggle('past',i<n)});
- cur=n;history.replaceState(null,'','#'+(n+1));
+ document.body.style.background=getComputedStyle(slides[n]).backgroundColor;cur=n;history.replaceState(null,'','#'+(n+1));
  document.getElementById('prog').style.width=((n+1)/slides.length*100)+'%';
  document.getElementById('pos').textContent=(n+1)+' / '+slides.length;
  const s=slides[n];
- s.querySelectorAll('.bar').forEach(b=>{b.style.width='0';setTimeout(()=>b.style.width=(b.dataset.w*100)+'%',350)});
+ s.querySelectorAll('.fill').forEach(b=>{b.style.width='0';setTimeout(()=>b.style.width=(b.dataset.w*100)+'%',350)});
  s.querySelectorAll('[data-count]').forEach(el=>{el.textContent='0.000';setTimeout(()=>count(el),350)});
  s.querySelectorAll('.big').forEach(el=>{if(!el.dataset.v)el.dataset.v=el.textContent;el.textContent=el.dataset.v;setTimeout(()=>countBig(el),350)})}
 addEventListener('keydown',e=>{if(['ArrowRight','PageDown',' ','Enter'].includes(e.key)){e.preventDefault();go(cur+1)}
