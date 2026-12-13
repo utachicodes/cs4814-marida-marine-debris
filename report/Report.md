@@ -1,8 +1,8 @@
 # CS 4814 Final Project Report
 
 > The submitted version of this report, with the image-processing stage, the
-> parameter experiments, the failure analysis and the live demo, is the online
-> report linked in the course submission. This Markdown file is the earlier draft of the ablation sections
+> parameter experiments, the failure analysis and the live demo, is
+> [`report/Final_Report.md`](Final_Report.md). This Markdown file is the earlier draft of the ablation sections
 > and agrees with it on every shared number.
 
 ## Spectral-Index-Guided Segmentation of Floating Marine Debris

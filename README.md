@@ -54,7 +54,8 @@ presentation/
   src/make_figures.py         Figures from real data (spectra, predictions, confusion matrices)
   src/build_deck.py           Slide content -> PDF (reads outputs/ablation*/results.json)
   src/build_web.py            Animated web deck in presentation/web/ (static, deployable)
-report/Report.md              Final write-up, with figures/ and ablation_results.md
+report/Final_Report.md        Final report (opens in Google Docs: File > Open > Upload)
+report/Report.md              Earlier draft of the ablation sections
 ```
 
 ## Setup
