@@ -62,6 +62,7 @@ def train(config: Dict, workdir: str | Path) -> Dict:
     common = dict(
         features=features, stats=stats, target_ids=target_ids,
         max_confidence=config["data"].get("max_confidence", 2),
+        prefilter=config["data"].get("prefilter"),
     )
     train_ds = datasets.MARIDAPatchDataset(
         groups["train"], crop_size=config["train"].get("crop_size", 128), augment=True, **common

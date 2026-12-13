@@ -169,6 +169,7 @@ def evaluate_checkpoint(checkpoint_path: str | Path, split: str, config: Dict,
     dataset = datasets.MARIDAPatchDataset(
         selected, features=features, stats=stats, target_ids=target_ids,
         max_confidence=trained["data"].get("max_confidence", 2),
+        prefilter=trained["data"].get("prefilter"),
     )
     model = models.UNet(in_channels=len(dataset.channel_names), num_classes=len(target_ids),
                         base_channels=trained["model"].get("base_channels", 32),

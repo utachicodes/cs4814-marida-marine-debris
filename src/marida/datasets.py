@@ -9,7 +9,7 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 
-from . import assets, io, spectral
+from . import assets, imageproc, io, spectral
 from .utils import get_logger
 
 log = get_logger(__name__)
@@ -34,7 +34,8 @@ class MARIDAPatchDataset(Dataset):
                  max_confidence: int = 2,
                  crop_size: int = 0,
                  augment: bool = False,
-                 seed: int = 42):
+                 seed: int = 42,
+                 prefilter: Optional[Dict] = None):
         self.patches = list(patches)
         self.features = list(features)
         self.stats = stats or {}
@@ -43,6 +44,9 @@ class MARIDAPatchDataset(Dataset):
         self.crop_size = crop_size
         self.augment = augment
         self.seed = seed
+        # Optional spatial smoothing of the bands before any feature is
+        # computed, e.g. {"method": "median", "size": 3} (imageproc.denoise).
+        self.prefilter = dict(prefilter) if prefilter else None
         self._rng = np.random.default_rng(seed)
 
         self.pca = None
@@ -116,6 +120,9 @@ class MARIDAPatchDataset(Dataset):
         return len(self.patches)
 
     def _features(self, image: np.ndarray) -> np.ndarray:
+        if self.prefilter:
+            image = imageproc.denoise(image, self.prefilter.get("method", "median"),
+                                      self.prefilter.get("size", 3))
         parts: List[np.ndarray] = []
         for feat in self.features:
             if feat == "bands":

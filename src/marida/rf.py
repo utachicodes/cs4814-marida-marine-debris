@@ -120,6 +120,28 @@ def _save_prediction(path: Path, pred: np.ndarray, patch: io.Patch) -> None:
         dst.write(pred.astype(np.uint8), 1)
 
 
+def save_model(model: RandomForestClassifier, builder: datasets.MARIDAPatchDataset,
+               config: Dict, path: Path) -> None:
+    """Store the fitted forest with everything needed to rebuild its inputs."""
+    import joblib
+
+    joblib.dump({"model": model, "features": builder.features,
+                 "target_ids": builder.target_ids, "prefilter": builder.prefilter,
+                 "config": config}, path, compress=3)
+    log.info("Saved Random Forest to %s", path)
+
+
+def load_model(path: str | Path, stats: Dict) -> tuple[RandomForestClassifier, datasets.MARIDAPatchDataset]:
+    """Load a forest saved by ``save_model`` and a matching feature builder."""
+    import joblib
+
+    blob = joblib.load(path)
+    builder = datasets.MARIDAPatchDataset([], features=blob["features"], stats=stats,
+                                          target_ids=blob["target_ids"],
+                                          prefilter=blob.get("prefilter"))
+    return blob["model"], builder
+
+
 def run(config: Dict, workdir: str | Path,
         splits: Sequence[str] = ("test", "test_wafrica")) -> Dict:
     """Full baseline: sample pixels -> fit forest -> evaluate ``val`` and ``splits``.
@@ -147,12 +169,15 @@ def run(config: Dict, workdir: str | Path,
         groups["train"], features=config["model"].get("features", ["bands", "indices"]),
         stats=stats, target_ids=target_ids,
         max_confidence=config["data"].get("max_confidence", 2),
+        prefilter=config["data"].get("prefilter"),
     )
     x, y = extract_training_set(groups["train"], builder,
                                 max_per_class_per_patch=config["rf"].get("max_per_class_per_patch", 256),
                                 max_total=config["rf"].get("max_total", 200_000),
                                 seed=config.get("seed", 42))
     model = train_rf(x, y, config)
+    if config["rf"].get("save_model", False):
+        save_model(model, builder, config, workdir / "rf_model.joblib")
 
     class_names = [assets.ID_TO_CLASS[c] for c in target_ids]
     results: Dict[str, Dict] = {}

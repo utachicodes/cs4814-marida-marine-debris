@@ -11,6 +11,7 @@ data:
   binary_debris: false     # true = Marine Debris only
   max_confidence: 2        # keep High + Moderate annotations (exclude Low)
   pca_components: 3
+  prefilter: null          # e.g. {method: median, size: 3}: smooth bands before features
 
 model:
   features: [bands, indices]   # optional: pca, sam (requires prepared stats)
@@ -43,6 +44,7 @@ rf:
   max_total: 200000
   class_weight: balanced_subsample
   n_jobs: -1
+  save_model: true         # write rf_model.joblib for scripts/demo.py
 
 west_africa:
   stac:
