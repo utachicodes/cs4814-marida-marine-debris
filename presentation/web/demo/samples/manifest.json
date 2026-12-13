@@ -1,0 +1,74 @@
+[
+ {
+  "stem": "S2_17-7-16_51PTS_0",
+  "title": "Debris filament, open sea",
+  "note": "MARIDA test \u00b7 the classical threshold and the U-Net both find the filament",
+  "height": 256,
+  "width": 256,
+  "labelled": true,
+  "max_quantisation_error": 4.994124174118042e-05
+ },
+ {
+  "stem": "S2_14-9-18_16PCC_9",
+  "title": "Sediment plume",
+  "note": "MARIDA test \u00b7 failure case 3: the FDI threshold flags the plume as debris",
+  "height": 256,
+  "width": 256,
+  "labelled": true,
+  "max_quantisation_error": 4.999339580535889e-05
+ },
+ {
+  "stem": "S2_14-9-18_16PCC_18",
+  "title": "River mouth",
+  "note": "MARIDA test \u00b7 failure case 2: false debris along the plume edge",
+  "height": 256,
+  "width": 256,
+  "labelled": true,
+  "max_quantisation_error": 4.999339580535889e-05
+ },
+ {
+  "stem": "S2_22-12-20_18QYF_0",
+  "title": "Debris lines",
+  "note": "MARIDA test \u00b7 the patch with the most labelled debris (27 px)",
+  "height": 256,
+  "width": 256,
+  "labelled": true,
+  "max_quantisation_error": 4.9977563321590424e-05
+ },
+ {
+  "stem": "S2_28-01-24_30NZM_01",
+  "title": "Accra, Ghana",
+  "note": "West Africa \u00b7 failure case 4: turbid water read as Ship",
+  "height": 256,
+  "width": 256,
+  "labelled": true,
+  "max_quantisation_error": 2.9802322387695312e-08
+ },
+ {
+  "stem": "S2_16-12-23_31NEH_01",
+  "title": "Lagos, Nigeria",
+  "note": "West Africa \u00b7 failure case 5: hazy water read as Clouds",
+  "height": 256,
+  "width": 256,
+  "labelled": true,
+  "max_quantisation_error": 2.9802322387695312e-08
+ },
+ {
+  "stem": "S2_27-12-25_27PZS_00",
+  "title": "Dakar, Senegal",
+  "note": "West Africa \u00b7 clean coastal water",
+  "height": 256,
+  "width": 256,
+  "labelled": true,
+  "max_quantisation_error": 5.960464477539063e-08
+ },
+ {
+  "stem": "S2_09-11-26_27PZS",
+  "title": "Dakar, 9 Nov 2026",
+  "note": "New scene downloaded by the demo script \u00b7 no labels",
+  "height": 256,
+  "width": 256,
+  "labelled": false,
+  "max_quantisation_error": 2.9802322387695312e-08
+ }
+]
