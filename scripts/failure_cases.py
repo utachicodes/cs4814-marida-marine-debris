@@ -106,6 +106,7 @@ def main():
     }
     fig, axes = plt.subplots(5, 4, figsize=(15, 19.5), dpi=110)
     report = {}
+    panels = []  # (title, rgb, err) for the wide slide version
     for row, key in enumerate(titles):
         count, p = best[key]
         img, lab, conf = io.read_patch(p)
@@ -134,6 +135,7 @@ def main():
             win = (slice(r0, r0 + 64), slice(c0, c0 + 64))
             rgb, fdi, err, shown_lab = rgb[win], fdi[win], err[win], shown_lab[win]
 
+        panels.append((titles[key], p.stem, zoom, rgb, err))
         axes[row, 0].imshow(rgb, interpolation="nearest")
         axes[row, 0].set_ylabel(titles[key], fontsize=12)
         axes[row, 0].set_title(p.stem + ("  (64x64 zoom)" if zoom else ""), fontsize=10)
@@ -170,6 +172,23 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     fig.savefig(out / "failure_cases.png")
     write_json(report, out / "failure_cases.json")
+
+    # Wide version for slides: one column per case, image on top, right/wrong below.
+    fig, axes = plt.subplots(2, 5, figsize=(20, 9.2), dpi=110)
+    for col, (title, stem, zoom, rgb, err) in enumerate(panels):
+        num, text = title.split("  ", 1)
+        axes[0, col].imshow(rgb, interpolation="nearest")
+        axes[0, col].set_title(f"{num}. {text}".replace(" (", "\n("), fontsize=13)
+        axes[1, col].imshow(rgb * 0.5)
+        axes[1, col].imshow(err, interpolation="nearest")
+        axes[1, col].set_xlabel(stem + ("\n64x64 zoom" if zoom else ""), fontsize=10)
+        for ax in axes[:, col]:
+            ax.set_xticks([])
+            ax.set_yticks([])
+    axes[0, 0].set_ylabel("True colour", fontsize=13)
+    axes[1, 0].set_ylabel("Labelled pixels\ngreen right, red wrong", fontsize=13)
+    fig.tight_layout()
+    fig.savefig(out / "failure_cases_wide.png")
     print(json.dumps(report, indent=1))
 
 

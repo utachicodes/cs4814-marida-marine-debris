@@ -80,7 +80,7 @@ addEventListener('keydown',e=>{if(['ArrowRight','PageDown',' ','Enter'].includes
  else if(['ArrowLeft','PageUp','Backspace'].includes(e.key)){e.preventDefault();go(cur-1)}
  else if(e.key==='Home')go(0);else if(e.key==='End')go(slides.length-1);
  else if(e.key==='f'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}});
-addEventListener('click',e=>{if(e.target.closest('#nav'))return;go(e.clientX>innerWidth/3?cur+1:cur-1)});
+addEventListener('click',e=>{if(e.target.closest('#nav,a'))return;go(e.clientX>innerWidth/3?cur+1:cur-1)});
 let x0=null;addEventListener('touchstart',e=>x0=e.touches[0].clientX,{passive:true});
 addEventListener('touchend',e=>{if(x0===null)return;const d=e.changedTouches[0].clientX-x0;if(Math.abs(d)>50)go(cur+(d<0?1:-1));x0=null});
 document.getElementById('prev').onclick=()=>go(cur-1);document.getElementById('next').onclick=()=>go(cur+1);
