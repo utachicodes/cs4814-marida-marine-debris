@@ -2,7 +2,7 @@
 
 ## Spectral-Index-Guided Segmentation of Floating Marine Debris
 
-**Author:** Abdoulah Ndao · **Course:** CS 4814 Digital Image Processing ·
+**Author:** Abdoullah Ndao · **Course:** CS 4814 Digital Image Processing ·
 **Dataset:** [MARIDA](https://doi.org/10.5281/zenodo.5151941)
 
 ---

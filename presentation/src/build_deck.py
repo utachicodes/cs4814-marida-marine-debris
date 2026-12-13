@@ -92,7 +92,7 @@ def build(img="web/img/"):
     S.append(slide("dark accent", """<div class="k">CS 4814 · Final project</div>
 <h1 style="max-width:1000px">Spectral-index-guided segmentation of floating marine debris</h1>
 <p style="max-width:900px">Do engineered spectral features help a model find debris in Sentinel-2 imagery, and do they still help on a coast it has never seen?</p>
-<p style="margin-top:30px;font-size:22px"><b style="color:#fff">Abdoulah Ndao</b> &nbsp; MARIDA benchmark · West African coast test set</p>"""))
+<p style="margin-top:30px;font-size:22px"><b style="color:#fff">Abdoullah Ndao</b> &nbsp; MARIDA benchmark · West African coast test set</p>"""))
     S.append(slide("light", """<div class="k">The problem</div><h2>Floating debris is small, sparse and easy to confuse</h2>
 <div class="grid g3"><div class="card"><h3>Smaller than a pixel</h3><p>Sentinel-2's sharpest bands are 10 m. A debris patch often fills only part of a pixel, so its signal is mixed with the water around it.</p></div>
 <div class="card"><h3>Rarely labelled</h3><p>Labels are sparse and dominated by water classes, so a model is pulled towards predicting "water" everywhere.</p></div>
