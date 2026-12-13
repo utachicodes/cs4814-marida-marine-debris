@@ -1,6 +1,6 @@
 # Spectral-Index-Guided Segmentation of Floating Marine Debris
 
-**CS 4814 — Final Project** · Abdoulah Ndao · [MARIDA dataset](https://doi.org/10.5281/zenodo.5151941)
+**CS 4814 — Final Project** · Abdoullah Ndao · [MARIDA dataset](https://doi.org/10.5281/zenodo.5151941)
 
 Detect and pixel-wise segment floating marine debris in Sentinel-2 imagery by
 combining classical spectral analysis with a deep segmentation model, and test
@@ -25,6 +25,10 @@ scripts/
   evaluate.py                 Checkpoint evaluation on any split + quick-look figures
   run_ablation.py             Feature ablation grid (RF + U-Net x feature sets), resumable
   summarize.py                Rebuild ablation tables + debris-F1 figure
+  param_experiments.py        Threshold / denoising / morphology parameter sweeps
+  plot_params.py              Figure of the three parameter sweeps
+  failure_cases.py            Rule-based selection and figure of 5 failure cases
+  demo.py                     Live demo: every pipeline step on one image, all parameters on the CLI
   build_wafrica.py            Sentinel-2 STAC download over West African coastal sites
   quicklook.py                RGB + FDI quick-looks of patches to guide labelling
   label_patches.py            Rasterise GeoJSON polygons into MARIDA masks
@@ -32,6 +36,8 @@ scripts/
 src/marida/
   assets.py                   15 MARIDA classes, 11 bands, colours, split parsing
   io.py                       Patch discovery and GeoTIFF reading
+  imageproc.py                Classical image processing: stretch, CLAHE, median/Gaussian, Sobel,
+                              NDWI water mask, Otsu (hand-written), FDI threshold, morphology
   spectral.py                 8 indices, PCA, Spectral Angle Mapper, class spectra
   datasets.py                 Sparse-label PyTorch dataset with feature channels
   models.py                   4-level U-Net
@@ -77,6 +83,12 @@ normalisation statistics and class frequencies on the **training split only**.
 
 ## Methods
 
+0. **Classical image processing** (`src/marida/imageproc.py`), shown before any
+   learning: percentile contrast stretch, gamma and CLAHE for display; median and
+   Gaussian filtering of the band stack; an NDWI water mask (threshold, hole
+   filling, erosion); the Floating Debris Index thresholded with a fixed value or
+   Otsu's method (implemented by hand and tested against scikit-image); binary
+   opening and small-component removal on masks and predictions.
 1. **Band math** — eight indices on the 11 MARIDA bands: NDVI, FAI, FDI, SI,
    NDWI, NRD, NDMI, BSI (formulas in `src/marida/spectral.py`, following the
    official MARIDA baseline).
@@ -135,6 +147,43 @@ Normalisation statistics are looked up by channel name, so one `stats.json`
 serves every feature subset. A missing channel raises an error rather than
 falling back to unnormalised inputs.
 
+### Image-processing parameter experiments
+
+```bash
+python scripts/param_experiments.py classical    # FDI threshold x pre-filter, threshold picked on val
+python scripts/param_experiments.py postprocess  # opening / min-area on the RF predictions
+python scripts/param_experiments.py prefilter    # retrain the RF on median/Gaussian-filtered bands
+python scripts/plot_params.py                    # report/figures/params.png
+```
+
+Tables land in `outputs/params/` (copies in `report/params/`).
+
+### Failure analysis
+
+```bash
+python scripts/failure_cases.py   # outputs/failures/failure_cases.{png,json}
+```
+
+The five cases are chosen by fixed rules (most missed debris, most false debris,
+most sediment flagged by the FDI threshold, most West African water read as Ship,
+most read as Clouds), not by eye.
+
+### Live demo
+
+```bash
+python scripts/run_rf.py --workdir outputs/rf_final --set "model.features=[bands,indices,pca,sam]"  # once: saves rf_model.joblib
+python scripts/demo.py --stem S2_17-7-16_51PTS_0                        # debris filament
+python scripts/demo.py --stem S2_14-9-18_16PCC_9 --fdi-threshold 0.05   # sediment plume
+python scripts/demo.py --image any_11_band_patch.tif --model unet
+python scripts/demo.py --lat 14.66 --lon -17.42 --start 2025-11-01 --end 2026-12-10 --snap-to-coast
+```
+
+Every step is a command-line flag: `--stretch LOW HIGH`, `--gamma`, `--clahe`,
+`--denoise median|gaussian --size N`, `--ndwi`, `--erode`, `--fdi-threshold otsu|VALUE`,
+`--opening`, `--min-area`, `--model rf|unet|none`. The figure goes to
+`outputs/demo/demo.png` (or `--out`). Downloading a new scene takes 1–2 minutes,
+so fetch it before a presentation.
+
 ## West African coast test set
 
 MARIDA has no West African patches, so a new held-out test set is built from
@@ -187,5 +236,5 @@ MARIDA download nor a GPU.
 
 Kikaki K, Kakogeorgiou I, Mikeli P, Raitsos DE, Karantzalos K (2022) *MARIDA:
 A benchmark for Marine Debris detection from Sentinel-2 remote sensing data.*
-PLoS ONE 17(1): e0262247. Dataset: CC BY 4.0. Official baseline formulas
+PLoS ONE 17(1): e0262247. https://doi.org/10.1371/journal.pone.0262247. Dataset: CC BY 4.0. Official baseline formulas
 follow the [MARIDA quick-start repository](https://github.com/marine-debris/marine-debris.github.io) (MIT).
