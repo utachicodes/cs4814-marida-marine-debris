@@ -1,5 +1,10 @@
 # CS 4814 Final Project Report
 
+> The submitted version of this report, with the image-processing stage, the
+> parameter experiments, the failure analysis and the demo, is
+> `report/Final_Report_Abdoullah_Ndao.docx`. This Markdown file is the earlier
+> draft of the ablation sections and agrees with it on every shared number.
+
 ## Spectral-Index-Guided Segmentation of Floating Marine Debris
 
 **Author:** Abdoullah Ndao · **Course:** CS 4814 Digital Image Processing ·
@@ -205,8 +210,12 @@ real debris events in new regions is the next step.
 
 ### References
 
-- Kikaki et al. (2022), *MARIDA: A benchmark for Marine Debris detection from
-  Sentinel-2 remote sensing data*, PLoS ONE 17(1): e0262247.
-- MARIDA quick-start repository: github.com/marine-debris/marine-debris.github.io
-- Ronneberger et al. (2015), *U-Net: Convolutional Networks for Biomedical Image
-  Segmentation*, MICCAI.
+- Kikaki K, Kakogeorgiou I, Mikeli P, Raitsos DE, Karantzalos K (2022). MARIDA: A benchmark for Marine Debris detection from Sentinel-2 remote sensing data. PLoS ONE 17(1): e0262247. https://doi.org/10.1371/journal.pone.0262247
+- MARIDA dataset, Zenodo (2021). https://doi.org/10.5281/zenodo.5151941
+- Biermann L, Clewley D, Martinez-Vicente V, Topouzelis K (2020). Finding Plastic Patches in Coastal Waters using Optical Satellite Data. Scientific Reports 10: 5364. https://doi.org/10.1038/s41598-020-62298-z
+- Otsu N (1979). A Threshold Selection Method from Gray-Level Histograms. IEEE Trans. SMC 9(1): 62-66. https://doi.org/10.1109/TSMC.1979.4310076
+- Breiman L (2001). Random Forests. Machine Learning 45: 5-32. https://doi.org/10.1023/A:1010933404324
+- Ronneberger O, Fischer P, Brox T (2015). U-Net: Convolutional Networks for Biomedical Image Segmentation. MICCAI, LNCS 9351: 234-241. https://doi.org/10.1007/978-3-319-24574-4_28
+- MARIDA quick-start repository: https://github.com/marine-debris/marine-debris.github.io
+
+The full, verified reference list (22 entries) is in the .docx report.
