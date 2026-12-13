@@ -1,9 +1,9 @@
 # CS 4814 Final Project Report
 
 > The submitted version of this report, with the image-processing stage, the
-> parameter experiments, the failure analysis and the demo, is
-> `report/Final_Report_Abdoullah_Ndao.docx`. This Markdown file is the earlier
-> draft of the ablation sections and agrees with it on every shared number.
+> parameter experiments, the failure analysis and the live demo, is the online
+> report linked in the course submission. This Markdown file is the earlier draft of the ablation sections
+> and agrees with it on every shared number.
 
 ## Spectral-Index-Guided Segmentation of Floating Marine Debris
 
@@ -218,4 +218,4 @@ real debris events in new regions is the next step.
 - Ronneberger O, Fischer P, Brox T (2015). U-Net: Convolutional Networks for Biomedical Image Segmentation. MICCAI, LNCS 9351: 234-241. https://doi.org/10.1007/978-3-319-24574-4_28
 - MARIDA quick-start repository: https://github.com/marine-debris/marine-debris.github.io
 
-The full, verified reference list (22 entries) is in the .docx report.
+The full, verified reference list (22 entries) is in the submitted report.

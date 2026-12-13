@@ -84,6 +84,7 @@ async function loadTiff(file) {
   }
   if (nb > 11) notes.push(`used the first 11 of ${nb} bands`);
   if (cw !== image.getWidth() || ch !== image.getHeight()) notes.push(`centre crop ${cw}×${ch} of ${image.getWidth()}×${image.getHeight()}`);
+  $('sample').selectedIndex = -1;
   setImage({ bands, c: 11, h, w }, null, null, file.name.replace(/\.tiff?$/i, ''), file.name, `Uploaded image${notes.length ? ' · ' + notes.join(', ') : ''}`);
   history.replaceState(null, '', location.pathname);
 }
@@ -94,6 +95,9 @@ function setImage(img, labels, rf, stem, title, note) {
   $('meta').textContent = `${stem} · ${img.w}×${img.h} px · 11 bands`;
   $('sampleNote').textContent = note;
   for (let i = 1; i <= 8; i++) { const c = $(`c${i}`); if (i !== 4) { c.width = img.w; c.height = img.h; } }
+  const rfOpt = $('model').querySelector('option[value="rf"]');
+  rfOpt.disabled = !rf;
+  if (!rf && $('model').value === 'rf') $('model').value = 'unet';
   schedule();
   if (params().model === 'unet') runUnet();
 }
