@@ -191,3 +191,44 @@ def evaluate_checkpoint(checkpoint_path: str | Path, split: str, config: Dict,
     if out:
         write_metrics(summary, out / "metrics.json")
     return summary
+
+
+class UNetPredictor:
+    """Load a checkpoint once and predict MARIDA class ids for single patches.
+
+    Features, classes and architecture come from the checkpoint's own config,
+    exactly as in ``evaluate_checkpoint``.
+    """
+
+    def __init__(self, checkpoint_path: str | Path, stats: Dict, device: str = "cpu"):
+        from . import datasets, models
+
+        ckpt = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+        cfg = ckpt["config"]
+        self.target_ids = assets.target_ids(
+            cfg["data"].get("classes"),
+            aggregate_water=cfg["data"].get("aggregate_water", False),
+            binary_debris=cfg["data"].get("binary_debris", False),
+        )
+        self.features = cfg["model"].get("features", ["bands", "indices"])
+        self.stats = stats
+        self.prefilter = cfg["data"].get("prefilter")
+        probe = datasets.MARIDAPatchDataset([], features=self.features, stats=stats,
+                                            target_ids=self.target_ids)
+        self.model = models.UNet(len(probe.channel_names), len(self.target_ids),
+                                 base_channels=cfg["model"].get("base_channels", 32),
+                                 dropout=cfg["model"].get("dropout", 0.0))
+        self.model.load_state_dict(ckpt["model_state_dict"])
+        self.device = torch.device(device)
+        self.model.to(self.device).eval()
+
+    @torch.no_grad()
+    def __call__(self, patch: io.Patch) -> np.ndarray:
+        from . import datasets
+
+        ds = datasets.MARIDAPatchDataset([patch], features=self.features, stats=self.stats,
+                                         target_ids=self.target_ids, prefilter=self.prefilter)
+        x, _, _ = ds[0]
+        logits = self.model(x.unsqueeze(0).to(self.device))
+        pred = logits.argmax(1)[0].cpu().numpy() + 1
+        return np.asarray(self.target_ids, dtype=np.uint8)[pred - 1]
