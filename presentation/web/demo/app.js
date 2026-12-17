@@ -9,6 +9,14 @@ ort.env.wasm.numThreads = 1;
 const $ = (id) => document.getElementById(id);
 const DEFAULTS = { low: 2, high: 98, gamma: 1, equalise: false, denoise: 'none', size: 3, ndwi: 0, erode: 1,
   useOtsu: true, thr: 0.015, floor: 0.005, opening: 0, minArea: 1, model: 'unet', alpha: 0.85 };
+// One preset per research question, shown as buttons in the sidebar.
+// `step` is the story chapter that shows the answer.
+const PRESETS = [
+  { rq: 'RQ1', label: 'How far does a threshold get?', stem: 'S2_14-9-18_16PCC_9', p: { model: 'rf' }, step: 2 },
+  { rq: 'RQ2', label: 'What does a trained model add?', stem: 'S2_17-7-16_51PTS_0', p: { model: 'unet' }, step: 3 },
+  { rq: 'RQ3', label: 'What does median 5 destroy?', stem: 'S2_22-12-20_18QYF_0', p: { denoise: 'median', size: 5, useOtsu: false, thr: 0.015 }, step: 2 },
+  { rq: 'RQ4', label: 'What happens on a new coast?', stem: 'S2_28-01-24_30NZM_01', p: { model: 'rf' }, step: 3 },
+];
 const S = { meta: null, manifest: [], img: null, labels: null, rf: null, unet: null, stem: '', session: null, token: 0 };
 
 const MAGMA = [[0, 0, 4], [28, 16, 68], [79, 18, 123], [129, 37, 129], [181, 54, 122], [229, 80, 100], [251, 135, 97], [254, 194, 135], [252, 253, 191]];
@@ -321,6 +329,43 @@ async function start() {
     document.querySelectorAll('aside input[type=range], aside input[type=checkbox], aside select:not(#sample)').forEach((el) =>
       el.addEventListener('input', () => { showOutputs(); schedule(); }));
     $('sample').addEventListener('change', () => loadSample($('sample').value).catch(fail));
+
+    // Story stepper: one chapter at a time, so each step can explain its own why.
+    const steps = [...document.querySelectorAll('.stepper .step')];
+    const chapters = [...document.querySelectorAll('.chapter')];
+    let curStep = 0;
+    function goStep(n, rerender = true) {
+      n = Math.max(0, Math.min(chapters.length - 1, n));
+      curStep = n;
+      chapters.forEach((c, i) => c.classList.toggle('on', i === n));
+      steps.forEach((b, i) => { b.classList.toggle('on', i === n); b.setAttribute('aria-pressed', String(i === n)); });
+      $('prevStep').disabled = n === 0;
+      $('nextStep').disabled = n === chapters.length - 1;
+      if (rerender) schedule();   // the histogram is sized from its visible width
+    }
+    const clearPreset = () => $('presets').querySelectorAll('button').forEach((b) => b.classList.remove('on'));
+    steps.forEach((b) => b.addEventListener('click', () => { clearPreset(); goStep(+b.dataset.step); }));
+    $('prevStep').addEventListener('click', () => { clearPreset(); goStep(curStep - 1); });
+    $('nextStep').addEventListener('click', () => { clearPreset(); goStep(curStep + 1); });
+    addEventListener('keydown', (e) => {
+      if (e.target.closest('input,select,textarea,button')) return;
+      const n = +e.key;
+      if (n >= 1 && n <= steps.length) goStep(n - 1);
+    });
+    const stepQ = parseInt(new URLSearchParams(location.search).get('step') || '1', 10);
+    goStep((Number.isFinite(stepQ) && stepQ > 0 ? stepQ : 1) - 1, false);
+
+    $('presets').innerHTML = PRESETS.map((pr, i) => `<button data-i="${i}"><b>${pr.rq}</b> · ${pr.label}</button>`).join('');
+    $('presets').addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      const pr = PRESETS[+b.dataset.i];
+      $('presets').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+      goStep(pr.step, false);
+      setParams({ ...DEFAULTS, ...pr.p });
+      $('sample').value = pr.stem;
+      loadSample(pr.stem).catch(fail);
+    });
     $('file').addEventListener('change', (e) => { if (e.target.files[0]) loadTiff(e.target.files[0]).catch(fail); });
     $('reset').addEventListener('click', () => { setParams(DEFAULTS); schedule(); });
     document.querySelectorAll('figure canvas').forEach((c) => { c.addEventListener('mousemove', probe); c.addEventListener('mouseleave', () => { $('probe').style.display = 'none'; }); });

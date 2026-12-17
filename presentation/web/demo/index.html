@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Live demo · Floating marine debris segmentation</title>
-<meta name="description" content="Run the image-processing pipeline and the U-Net on Sentinel-2 patches in your browser, and change every parameter live.">
+<meta name="description" content="Follow one Sentinel-2 patch through the pipeline in your browser: find the water, score the debris, cut and clean, then see what the U-Net adds.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%230f1d2d%27/%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%276%27 fill=%27%23f47a4d%27/%3E%3C/svg%3E">
 <style>
 :root{--ink:#111d2c;--muted:#5a6676;--line:#e3e1da;--bg:#f6f4ef;--dark:#0f1d2d;--acc:#f47a4d;--blue:#1f5fa8}
@@ -27,49 +27,95 @@ output{font-variant-numeric:tabular-nums;text-align:right;color:var(--muted);fon
 .note{color:var(--muted);font-size:12px;margin:4px 0 8px}
 button{font:inherit;border:1px solid var(--line);background:var(--bg);padding:5px 10px;border-radius:4px;cursor:pointer}
 button:hover{border-color:var(--blue)}
+.presets{display:grid;gap:6px}
+.presets button{text-align:left;font-size:12.5px;line-height:1.3;padding:7px 9px}
+.presets b{color:var(--blue)}
+.presets button.on{background:var(--dark);color:#fff;border-color:var(--dark)}
+.presets button.on b{color:var(--acc)}
+details.advanced{margin-top:6px;border-top:1px solid var(--line);padding-top:12px}
+details.advanced summary{cursor:pointer;font-weight:700;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--blue);list-style:none;display:flex;align-items:center;gap:8px;user-select:none}
+details.advanced summary::-webkit-details-marker{display:none}
+details.advanced summary::before{content:"+";display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:1px solid var(--blue);border-radius:4px;font-size:14px;line-height:1}
+details.advanced[open] summary::before{content:"−"}
+details.advanced summary small{color:var(--muted);text-transform:none;letter-spacing:0;font-weight:400}
+details.advanced fieldset:first-of-type{margin-top:10px}
+.actions{display:flex;gap:8px;margin-top:12px}
 section.view{padding:16px 22px 40px}
-.top{display:flex;gap:16px;align-items:baseline;flex-wrap:wrap;margin-bottom:10px}
+.top{display:flex;gap:16px;align-items:baseline;flex-wrap:wrap;margin-bottom:12px}
 .top h2{margin:0;font-size:20px}
 .top .meta{color:var(--muted)}
 #status{margin-left:auto;font-size:13px;color:var(--muted)}
 #status.busy::before{content:"";display:inline-block;width:10px;height:10px;border:2px solid var(--blue);border-right-color:transparent;border-radius:50%;margin-right:6px;animation:spin .8s linear infinite;vertical-align:-1px}
 @keyframes spin{to{transform:rotate(360deg)}}
-.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.stepper{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px;padding:0}
+.stepper .step{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 16px;font-size:13.5px;color:var(--ink)}
+.stepper .step b{display:inline-flex;width:22px;height:22px;border-radius:50%;background:var(--bg);border:1px solid var(--line);align-items:center;justify-content:center;font-size:12px;font-weight:700}
+.stepper .step.on{background:var(--dark);color:#fff;border-color:var(--dark)}
+.stepper .step.on b{background:var(--acc);border-color:var(--acc);color:#fff}
+.stepper .stepnav{margin-left:auto;display:flex;align-items:center;gap:6px}
+.stepper .stepnav button{width:32px;height:32px;padding:0;border-radius:50%;font-size:17px;line-height:1}
+.stepper .stepnav button:disabled{opacity:.35;cursor:default}
+.stepper .keys{font-size:11.5px;color:var(--muted);margin-left:4px}
+.chapter{display:none}
+.chapter.on{display:block}
+.why{background:#fff;border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:6px;padding:12px 16px;margin-bottom:16px;font-size:14.5px;line-height:1.5;max-width:980px}
+.whylab{display:inline-block;font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:11px;color:var(--acc);margin-right:8px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;max-width:980px;align-items:start}
 figure{margin:0;background:#fff;border:1px solid var(--line);border-radius:6px;padding:8px}
 figure canvas{width:100%;aspect-ratio:1;image-rendering:pixelated;display:block;background:#0b1622;border-radius:3px}
+figure canvas.hist{image-rendering:auto;background:#fff}
 figcaption{font-size:12.5px;margin-bottom:6px;min-height:34px}
 figcaption b{color:var(--blue)}
-.below{display:grid;grid-template-columns:1.2fr 1fr;gap:14px;margin-top:14px}
 .panel{background:#fff;border:1px solid var(--line);border-radius:6px;padding:12px 14px}
 .panel h3{margin:0 0 8px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--blue)}
 pre#log{margin:0;font:12.5px/1.55 ui-monospace,Menlo,monospace;white-space:pre-wrap}
 table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{border-bottom:1px solid var(--line);padding:5px 6px;text-align:right}
 th:first-child,td:first-child{text-align:left}
-#legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:12.5px}
+#legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:12.5px;max-width:980px}
 #legend span::before{content:"";display:inline-block;width:11px;height:11px;margin-right:5px;vertical-align:-1px;background:var(--c);border-radius:2px}
+details.tech{margin-top:18px;border-top:1px solid var(--line);padding-top:12px;max-width:980px}
+details.tech summary{cursor:pointer;font-weight:700;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--blue);list-style:none;display:flex;align-items:center;gap:8px;user-select:none}
+details.tech summary::-webkit-details-marker{display:none}
+details.tech summary::before{content:"+";display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:1px solid var(--blue);border-radius:4px;font-size:14px;line-height:1}
+details.tech[open] summary::before{content:"−"}
+details.tech .below{display:grid;grid-template-columns:1.2fr 1fr;gap:14px;margin-top:12px}
 #probe{position:fixed;pointer-events:none;background:var(--dark);color:#fff;font:12px/1.4 ui-monospace,Menlo,monospace;padding:6px 8px;border-radius:4px;display:none;z-index:9;white-space:pre}
-@media (max-width:1100px){main{grid-template-columns:1fr}aside{position:static;max-height:none}.grid{grid-template-columns:repeat(2,1fr)}.below{grid-template-columns:1fr}}
+@media (max-width:1100px){main{grid-template-columns:1fr}aside{position:static;max-height:none}details.tech .below{grid-template-columns:1fr}}
+@media (max-width:760px){.pair{grid-template-columns:1fr}}
 </style>
 
 <header>
   <h1>Live demo</h1>
-  <span class="sub">Floating marine debris in Sentinel-2 · image processing first, then a U-Net · runs entirely in your browser</span>
+  <span class="sub">One Sentinel-2 patch, four questions · image processing first, then a U-Net · runs entirely in your browser</span>
   <a href="../">← back to the slides</a>
 </header>
 
 <main>
 <aside>
   <fieldset>
-    <legend>1 · Input</legend>
+    <legend>Research questions <small>one click each</small></legend>
+    <div class="presets" id="presets"></div>
+    <p class="note">Each preset loads a patch and jumps to the chapter that shows its answer.</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>Pick a patch</legend>
     <label class="wide">Sample patch <select id="sample"></select></label>
     <p class="note" id="sampleNote"></p>
-    <label class="wide">Or a new image <input type="file" id="file" accept=".tif,.tiff"></label>
+  </fieldset>
+
+  <details class="advanced">
+  <summary>Fine-tune every step <small>sliders, model, upload</small></summary>
+
+  <fieldset>
+    <legend>Upload your own image</legend>
+    <label class="wide">GeoTIFF <input type="file" id="file" accept=".tif,.tiff"></label>
     <p class="note">Any GeoTIFF with the 11 MARIDA bands in order (B01 B02 B03 B04 B05 B06 B07 B08 B8A B11 B12), reflectance 0–1 or digital numbers ×10000, e.g. a patch from <code>scripts/demo.py --lat --lon</code>. Larger images are centre-cropped to 512 px.</p>
   </fieldset>
 
   <fieldset>
-    <legend>2 · Display <small>point operations</small></legend>
+    <legend>Display <small>point operations</small></legend>
     <label>Stretch low % <input type="range" id="low" min="0" max="20" step="0.5" value="2"><output for="low"></output></label>
     <label>Stretch high % <input type="range" id="high" min="80" max="100" step="0.5" value="98"><output for="high"></output></label>
     <label>Gamma <input type="range" id="gamma" min="0.3" max="2" step="0.05" value="1"><output for="gamma"></output></label>
@@ -77,58 +123,97 @@ th:first-child,td:first-child{text-align:left}
   </fieldset>
 
   <fieldset>
-    <legend>3 · Denoise <small>neighbourhood filter</small></legend>
+    <legend>Denoise <small>neighbourhood filter</small></legend>
     <label class="wide">Filter <select id="denoise"><option value="none">none</option><option value="median">median (k × k)</option><option value="gaussian">Gaussian (σ)</option></select></label>
     <label>Size k / σ <input type="range" id="size" min="1" max="7" step="0.5" value="3"><output for="size"></output></label>
     <p class="note">Applied before the water mask and the FDI threshold (the model always sees the raw bands, as in training). Try <b>Debris lines</b> with a fixed threshold of 0.015 and median 5: all 27 debris pixels disappear. On the wide filament the same filter only removes noise; the effect depends on how thin the debris is.</p>
   </fieldset>
 
   <fieldset>
-    <legend>4 · Water mask <small>NDWI threshold + morphology</small></legend>
+    <legend>Water mask <small>NDWI threshold + morphology</small></legend>
     <label>NDWI threshold <input type="range" id="ndwi" min="-0.5" max="0.5" step="0.01" value="0"><output for="ndwi"></output></label>
     <label>Erosions <input type="range" id="erode" min="0" max="5" step="1" value="1"><output for="erode"></output></label>
   </fieldset>
 
   <fieldset>
-    <legend>5 · FDI threshold <small>segmentation</small></legend>
+    <legend>FDI threshold <small>segmentation</small></legend>
     <label class="chk"><input type="checkbox" id="useOtsu" checked> Otsu (chosen per image)</label>
     <label>Fixed threshold <input type="range" id="thr" min="0" max="0.1" step="0.001" value="0.015"><output for="thr"></output></label>
     <label>Otsu floor <input type="range" id="floor" min="0" max="0.05" step="0.001" value="0.005"><output for="floor"></output></label>
   </fieldset>
 
   <fieldset>
-    <legend>6 · Morphology <small>on both masks</small></legend>
+    <legend>Morphology <small>on both masks</small></legend>
     <label>Opening k × k <input type="range" id="opening" min="0" max="5" step="1" value="0"><output for="opening"></output></label>
     <label>Min. area (px) <input type="range" id="minArea" min="1" max="15" step="1" value="1"><output for="minArea"></output></label>
   </fieldset>
 
   <fieldset>
-    <legend>7 · Learned model</legend>
+    <legend>Learned model</legend>
     <label class="wide">Model <select id="model"><option value="unet">U-Net (runs here)</option><option value="rf">Random Forest (pre-computed)</option><option value="none">none</option></select></label>
     <label>Overlay opacity <input type="range" id="alpha" min="0.2" max="1" step="0.05" value="0.85"><output for="alpha"></output></label>
     <p class="note" id="modelNote">The U-Net (7.8 M parameters, exported to ONNX) sees the raw bands + 8 indices + PCA + SAM, exactly as in training. The Random Forest is too large for a browser, so its predictions for the sample patches were computed in Python.</p>
   </fieldset>
-  <button id="reset">Reset parameters</button> <button id="share">Copy link to this view</button>
+  <div class="actions"><button id="reset">Reset parameters</button> <button id="share">Copy link to this view</button></div>
+  </details>
 </aside>
 
 <section class="view">
   <div class="top"><h2 id="title">Loading…</h2><span class="meta" id="meta"></span><span id="status" class="busy">loading</span></div>
-  <div class="grid">
-    <figure><figcaption><b>1</b> Raw RGB (linear, ÷ max)</figcaption><canvas id="c1"></canvas></figure>
-    <figure><figcaption id="cap2"><b>2</b> Stretched RGB</figcaption><canvas id="c2"></canvas></figure>
-    <figure><figcaption id="cap3"><b>3</b> Water mask</figcaption><canvas id="c3"></canvas></figure>
-    <figure><figcaption id="cap4"><b>4</b> FDI histogram over water</figcaption><canvas id="c4" style="aspect-ratio:1;image-rendering:auto;background:#fff"></canvas></figure>
-    <figure><figcaption><b>5</b> FDI over water</figcaption><canvas id="c5"></canvas></figure>
-    <figure><figcaption id="cap6"><b>6</b> FDI threshold + morphology</figcaption><canvas id="c6"></canvas></figure>
-    <figure><figcaption id="cap7"><b>7</b> Model classes</figcaption><canvas id="c7"></canvas></figure>
-    <figure><figcaption id="cap8"><b>8</b> Labels (confidence ≤ 2)</figcaption><canvas id="c8"></canvas></figure>
-  </div>
-  <div id="legend"></div>
-  <div class="below">
-    <div class="panel"><h3>What each step did</h3><pre id="log"></pre></div>
-    <div class="panel"><h3>Debris against the labels</h3><div id="scores"><p class="note">No labels for this image.</p></div>
-      <p class="note">Debris vs everything else, on labelled pixels only. Hover any panel to read the pixel values.</p></div>
-  </div>
+
+  <nav class="stepper" aria-label="Story steps">
+    <button class="step on" data-step="0" aria-pressed="true"><b>1</b> Where is the water?</button>
+    <button class="step" data-step="1" aria-pressed="false"><b>2</b> What floats?</button>
+    <button class="step" data-step="2" aria-pressed="false"><b>3</b> Where do we cut?</button>
+    <button class="step" data-step="3" aria-pressed="false"><b>4</b> What does a model add?</button>
+    <span class="stepnav"><button id="prevStep" aria-label="Previous step" disabled>‹</button><button id="nextStep" aria-label="Next step">›</button><span class="keys">keys 1–4</span></span>
+  </nav>
+
+  <article class="chapter on" data-chapter="0">
+    <div class="why"><span class="whylab">Why</span> Debris floats on water, so the first job is to separate sea from land, surf and cloud. NDWI is a simple ratio that makes water stand out; masking it now means every later step only looks at the pixels that could possibly hold debris.</div>
+    <div class="pair">
+      <figure><figcaption id="cap2"><b>2</b> Stretched RGB</figcaption><canvas id="c2"></canvas></figure>
+      <figure><figcaption id="cap3"><b>3</b> Water mask</figcaption><canvas id="c3"></canvas></figure>
+    </div>
+    <p class="note">Left: the patch after a percentile stretch, so the eye and the algorithm see the same contrast. Right: pixels kept as water (blue) after NDWI thresholding, hole filling and one erosion. White is everything set aside.</p>
+  </article>
+
+  <article class="chapter" data-chapter="1">
+    <div class="why"><span class="whylab">Why</span> Floating material reflects more near-infrared light than the water around it. FDI turns that contrast into one number per pixel. The histogram then shows the real question: are there two separate humps (water and debris), or is everything one smear?</div>
+    <div class="pair">
+      <figure><figcaption><b>5</b> FDI over water</figcaption><canvas id="c5"></canvas></figure>
+      <figure><figcaption id="cap4"><b>4</b> FDI histogram over water</figcaption><canvas id="c4" class="hist"></canvas></figure>
+    </div>
+    <p class="note">Left: the debris score, rescaled over water pixels only. Right: its histogram; the red line is the threshold that will be used in the next chapter. One hump with a long tail means there is no clean cut to make.</p>
+  </article>
+
+  <article class="chapter" data-chapter="2">
+    <div class="why"><span class="whylab">Why</span> A threshold turns the score into a decision, and morphology removes what cannot be debris. This is the strongest answer classical image processing can give before anything is learned - and the table shows how it does against the hand labels.</div>
+    <div class="pair">
+      <figure><figcaption id="cap6"><b>6</b> FDI threshold + morphology</figcaption><canvas id="c6"></canvas></figure>
+      <div class="panel"><h3>Against the hand labels</h3><div id="scores"></div>
+        <p class="note">Debris vs everything else, on labelled pixels only. Hover any panel to read the pixel values.</p></div>
+    </div>
+    <p class="note">Red: pixels called debris. Faint background: the stretched RGB, so you can see what was missed and what was over-flagged.</p>
+  </article>
+
+  <article class="chapter" data-chapter="3">
+    <div class="why"><span class="whylab">Why</span> A trained model looks at a pixel <i>and its neighbourhood</i>, and it has seen foam, sargassum, ships and muddy water before. If learning helps, the difference should show exactly where the threshold failed - so compare this chapter with the previous one.</div>
+    <div class="pair">
+      <figure><figcaption id="cap7"><b>7</b> Model classes</figcaption><canvas id="c7"></canvas></figure>
+      <figure><figcaption id="cap8"><b>8</b> Labels (confidence ≤ 2)</figcaption><canvas id="c8"></canvas></figure>
+    </div>
+    <div id="legend"></div>
+    <p class="note">Left: the model's classes painted over the image. Right: the hand labels from MARIDA they are scored against. The legend names the colours.</p>
+  </article>
+
+  <details class="tech">
+    <summary>Technical details <small>raw view and per-step log</small></summary>
+    <div class="below">
+      <div class="panel"><h3>What each step did</h3><pre id="log"></pre></div>
+      <figure><figcaption><b>1</b> Raw RGB (linear, ÷ max)</figcaption><canvas id="c1"></canvas></figure>
+    </div>
+  </details>
 </section>
 </main>
 <div id="probe"></div>
