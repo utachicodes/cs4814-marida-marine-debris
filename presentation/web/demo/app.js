@@ -12,12 +12,46 @@ const DEFAULTS = { low: 2, high: 98, gamma: 1, equalise: false, denoise: 'none',
 // One preset per research question, shown as buttons in the sidebar.
 // `step` is the story chapter that shows the answer.
 const PRESETS = [
-  { rq: 'RQ1', label: 'How far does a threshold get?', stem: 'S2_14-9-18_16PCC_9', p: { model: 'rf' }, step: 2 },
-  { rq: 'RQ2', label: 'What does a trained model add?', stem: 'S2_17-7-16_51PTS_0', p: { model: 'unet' }, step: 3 },
-  { rq: 'RQ3', label: 'What does median 5 destroy?', stem: 'S2_22-12-20_18QYF_0', p: { denoise: 'median', size: 5, useOtsu: false, thr: 0.015 }, step: 2 },
-  { rq: 'RQ4', label: 'What happens on a new coast?', stem: 'S2_28-01-24_30NZM_01', p: { model: 'rf' }, step: 3 },
+  { rq: 'RQ1', label: 'How far does a threshold get?', stem: 'S2_14-9-18_16PCC_9', p: { model: 'rf' }, step: 2,
+    answer: {
+      big: 'A threshold alone cannot tell debris from muddy water.',
+      sub: (n) => n.labDeb == null
+        ? 'Loading the patch…'
+        : `The red pixels are everything above the FDI cut: <b>${n.cleanN.toLocaleString('en-US')}</b> pixels. `
+          + `The hand labels say only <b>${n.labDeb.toLocaleString('en-US')}</b> are debris, so <b>${n.thrFP.toLocaleString('en-US')}</b> red pixels are wrong — mostly muddy water. `
+          + `The Random Forest, which sees all bands, marks only <b>${n.modDeb.toLocaleString('en-US')}</b> pixels as debris.`,
+    } },
+  { rq: 'RQ2', label: 'What does a trained model add?', stem: 'S2_17-7-16_51PTS_0', p: { model: 'unet' }, step: 3,
+    answer: {
+      big: 'The trained model finds the line — and ignores the mud.',
+      sub: (n) => n.labDeb == null
+        ? 'Loading the patch…'
+        : `The FDI cut from the previous chapter calls <b>${n.cleanN.toLocaleString('en-US')}</b> pixels debris, and <b>${n.thrFP.toLocaleString('en-US')}</b> of them are wrong. `
+          + `The U-Net marks <b>${n.modDeb.toLocaleString('en-US')}</b> pixels as debris and finds <b>${n.modTP.toLocaleString('en-US')}</b> of the ${n.labDeb.toLocaleString('en-US')} labelled debris pixels. `
+          + `It has seen foam and muddy water before, so it leaves them alone.`,
+    } },
+  { rq: 'RQ3', label: 'What does median 5 destroy?', stem: 'S2_22-12-20_18QYF_0', p: { denoise: 'median', size: 5, useOtsu: false, thr: 0.015 }, step: 2,
+    answer: {
+      big: 'Median 5 deletes the debris completely.',
+      sub: (n) => n.labDeb == null
+        ? 'Loading the patch…'
+        : `This patch has <b>${n.labDeb.toLocaleString('en-US')}</b> labelled debris pixels. After a median-5 filter and the fixed cut, <b>${n.thrTP.toLocaleString('en-US')}</b> are found. `
+          + `Debris is 1–2 pixels wide; a 5×5 median replaces each pixel with its neighbours — mostly water — so the line is voted away. `
+          + `On the slides: F1 falls from 0.791 (no filter) to 0.220 (median 5).`,
+    } },
+  { rq: 'RQ4', label: 'What happens on a new coast?', stem: 'S2_28-01-24_30NZM_01', p: { model: 'rf' }, step: 3,
+    answer: {
+      big: 'On a new coast, muddy water becomes Ship.',
+      sub: (n) => n.labDeb == null
+        ? 'Loading the patch…'
+        : (n.turbidLab > 0
+          ? `Of the <b>${n.turbidLab.toLocaleString('en-US')}</b> labelled Turbid Water pixels, the model calls <b>${n.turbidShip.toLocaleString('en-US')}</b> of them Ship. `
+            + `But on labelled pixels it invents debris only <b>${n.modFP.toLocaleString('en-US')}</b> times. `
+            + `So the false-alarm behaviour transfers to the new coast; the water classes do not.`
+          : `The model invents debris only <b>${n.modFP.toLocaleString('en-US')}</b> times on labelled pixels, but its water classes do not transfer to this coast.`),
+    } },
 ];
-const S = { meta: null, manifest: [], img: null, labels: null, rf: null, unet: null, stem: '', session: null, token: 0 };
+const S = { meta: null, manifest: [], img: null, labels: null, rf: null, unet: null, stem: '', session: null, token: 0, answerRq: null };
 
 const MAGMA = [[0, 0, 4], [28, 16, 68], [79, 18, 123], [129, 37, 129], [181, 54, 122], [229, 80, 100], [251, 135, 97], [254, 194, 135], [252, 253, 191]];
 function magma(t) {
@@ -28,6 +62,45 @@ function magma(t) {
 const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 
 function status(text, busy = false) { const s = $('status'); s.textContent = text; s.className = busy ? 'busy' : ''; }
+
+// Big answer banner: one verdict per research-question preset, with numbers
+// filled in from the patch currently on screen (see render()).
+function hideAnswer() { S.answerRq = null; $('answer').hidden = true; }
+function showAnswer(i, sub) {
+  const pr = PRESETS[i];
+  S.answerRq = i;
+  $('ansK').textContent = `${pr.rq} · ${pr.label.replace(/\?$/, '')} — the answer`;
+  $('ansBig').textContent = pr.answer.big;
+  $('ansSub').innerHTML = sub;
+  $('answer').hidden = false;
+}
+function answerNumbers(cleaned, pred) {
+  if (!S.labels || !S.meta) return { labDeb: null };
+  const n = S.img.w * S.img.h, out = { labDeb: 0, cleanN: 0 };
+  const cls = (name) => +Object.keys(S.meta.classes).find((k) => S.meta.classes[k] === name);
+  const turbid = cls('Turbid Water'), ship = cls('Ship');
+  out.turbidLab = 0; out.turbidShip = 0; out.modDeb = 0;
+  for (let i = 0; i < n; i++) {
+    if (S.labels[i] === 1) out.labDeb++;
+    if (cleaned[i]) out.cleanN++;
+    if (pred) {
+      if (pred[i] === 1) out.modDeb++;
+      if (S.labels[i] === turbid) { out.turbidLab++; if (pred[i] === ship) out.turbidShip++; }
+    }
+  }
+  const t = P.binaryScores(S.labels, cleaned);
+  out.thrTP = t.tp; out.thrFP = t.fp; out.thrFN = t.fn;
+  if (pred) {
+    const m = P.binaryScores(S.labels, pred.map((c) => (c === 1 ? 1 : 0)));
+    out.modTP = m.tp; out.modFP = m.fp; out.modFN = m.fn;
+  }
+  return out;
+}
+function updateAnswer(cleaned, pred) {
+  if (S.answerRq == null) return;
+  const pr = PRESETS[S.answerRq];
+  $('ansSub').innerHTML = pr.answer.sub(answerNumbers(cleaned, pred));
+}
 
 // ------------------------------------------------------------------ parameters
 function params() {
@@ -265,6 +338,7 @@ function render() {
     $('cap8').innerHTML = `<b>8</b> ${pred ? `${name} debris only` : 'Stretched RGB'} (no labels)`;
   }
   scores(cleaned, pred, name);
+  updateAnswer(cleaned, pred);
   $('log').textContent = log.join('\n');
   S.last = { filtered, th, pred, rgb };
   const ms = performance.now() - t0;
@@ -328,7 +402,7 @@ async function start() {
     setParams({ ...DEFAULTS, ...urlParams() });
     document.querySelectorAll('aside input[type=range], aside input[type=checkbox], aside select:not(#sample)').forEach((el) =>
       el.addEventListener('input', () => { showOutputs(); schedule(); }));
-    $('sample').addEventListener('change', () => loadSample($('sample').value).catch(fail));
+    $('sample').addEventListener('change', () => { hideAnswer(); $('presets').querySelectorAll('button').forEach((x) => x.classList.remove('on')); loadSample($('sample').value).catch(fail); });
 
     // Story stepper: one chapter at a time, so each step can explain its own why.
     const steps = [...document.querySelectorAll('.stepper .step')];
@@ -343,7 +417,7 @@ async function start() {
       $('nextStep').disabled = n === chapters.length - 1;
       if (rerender) schedule();   // the histogram is sized from its visible width
     }
-    const clearPreset = () => $('presets').querySelectorAll('button').forEach((b) => b.classList.remove('on'));
+    const clearPreset = () => { $('presets').querySelectorAll('button').forEach((b) => b.classList.remove('on')); hideAnswer(); };
     steps.forEach((b) => b.addEventListener('click', () => { clearPreset(); goStep(+b.dataset.step); }));
     $('prevStep').addEventListener('click', () => { clearPreset(); goStep(curStep - 1); });
     $('nextStep').addEventListener('click', () => { clearPreset(); goStep(curStep + 1); });
@@ -361,12 +435,13 @@ async function start() {
       if (!b) return;
       const pr = PRESETS[+b.dataset.i];
       $('presets').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+      showAnswer(+b.dataset.i, 'Loading the patch…');
       goStep(pr.step, false);
       setParams({ ...DEFAULTS, ...pr.p });
       $('sample').value = pr.stem;
       loadSample(pr.stem).catch(fail);
     });
-    $('file').addEventListener('change', (e) => { if (e.target.files[0]) loadTiff(e.target.files[0]).catch(fail); });
+    $('file').addEventListener('change', (e) => { if (e.target.files[0]) { hideAnswer(); $('presets').querySelectorAll('button').forEach((x) => x.classList.remove('on')); loadTiff(e.target.files[0]).catch(fail); } });
     $('reset').addEventListener('click', () => { setParams(DEFAULTS); schedule(); });
     document.querySelectorAll('figure canvas').forEach((c) => { c.addEventListener('mousemove', probe); c.addEventListener('mouseleave', () => { $('probe').style.display = 'none'; }); });
     $('share').addEventListener('click', () => {

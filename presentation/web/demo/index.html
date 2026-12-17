@@ -58,6 +58,12 @@ section.view{padding:16px 22px 40px}
 .stepper .keys{font-size:11.5px;color:var(--muted);margin-left:4px}
 .chapter{display:none}
 .chapter.on{display:block}
+.answer{background:var(--dark);color:#fff;border-radius:8px;padding:18px 22px;margin:0 0 16px;max-width:980px}
+.answer[hidden]{display:none}
+.ans-k{color:var(--acc);font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:12px}
+.ans-big{font-size:26px;font-weight:700;line-height:1.3;margin:8px 0 6px}
+.ans-sub{color:#c7d3e0;font-size:14.5px;line-height:1.55}
+.ans-sub b{color:#fff}
 .why{background:#fff;border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:6px;padding:12px 16px;margin-bottom:16px;font-size:14.5px;line-height:1.5;max-width:980px}
 .whylab{display:inline-block;font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:11px;color:var(--acc);margin-right:8px}
 .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;max-width:980px;align-items:start}
@@ -168,6 +174,12 @@ details.tech .below{display:grid;grid-template-columns:1.2fr 1fr;gap:14px;margin
     <button class="step" data-step="3" aria-pressed="false"><b>4</b> What does a model add?</button>
     <span class="stepnav"><button id="prevStep" aria-label="Previous step" disabled>‹</button><button id="nextStep" aria-label="Next step">›</button><span class="keys">keys 1–4</span></span>
   </nav>
+
+  <div id="answer" class="answer" hidden>
+    <div class="ans-k" id="ansK"></div>
+    <div class="ans-big" id="ansBig"></div>
+    <div class="ans-sub" id="ansSub"></div>
+  </div>
 
   <article class="chapter on" data-chapter="0">
     <div class="why"><span class="whylab">Why</span> Debris floats on water, so the first job is to separate sea from land, surf and cloud. NDWI is a simple ratio that makes water stand out; masking it now means every later step only looks at the pixels that could possibly hold debris.</div>
